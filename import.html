@@ -726,6 +726,40 @@ async function buildPlan(){
       groups[key].parts.push({f:f,vals:vals,bad:bad});
     });
   });
+  // ===== 別の店舗が前に取り込んだ数字（ヘルプ分の合算用） =====
+  // 各店舗は自分の店舗のCSVしか出せないため、取り込むたびに店舗別の数字を履歴（raw）に残しておき、
+  // もう一方の店舗が取り込むときに、その店舗の最新の取り込み分と自動で足す
+  const curStores=files.map(function(f){return f.store;});
+  const stored={},storedAt={};
+  if(!hasAllFile()){
+    const lg=await sb.from('sales_import_log').select('store,raw,created_at').eq('month',month).is('reverted_at',null).order('created_at',{ascending:false});
+    if(!lg.error)(lg.data||[]).forEach(function(l){
+      if(!l.raw)return;
+      Object.keys(l.raw).forEach(function(st){
+        if(st==='all'||curStores.indexOf(st)!==-1||stored[st])return;   // 店舗ごとに一番新しい取り込み分だけ使う
+        stored[st]=l.raw[st];storedAt[st]=l.created_at;
+      });
+    });
+    order.forEach(function(key){
+      const g=groups[key];
+      if(g.storeVal)return;                         // 亀田代表は店舗別に保存するので足さない
+      Object.keys(stored).forEach(function(st){
+        const v=stored[st]&&stored[st][key];
+        if(v)g.parts.push({f:{store:st,stored:true,at:storedAt[st]},vals:v,bad:[]});
+      });
+    });
+  }
+  // 今回のファイルの数字（次に別の店舗が取り込むときの合算用に、履歴へ残す）
+  const raw={};
+  order.forEach(function(key){
+    const g=groups[key];
+    if(g.storeVal)return;
+    g.parts.forEach(function(p){
+      if(p.f.stored||p.f.store==='all'||!p.f.store)return;
+      (raw[p.f.store]=raw[p.f.store]||{})[key]=p.vals;
+    });
+  });
+  const pending=[];
   const out=[];
   order.forEach(function(key){
     const g=groups[key],s=g.s;
@@ -736,7 +770,8 @@ async function buildPlan(){
       const homeSt=STORES.find(function(x){return x.db===homeDb;});
       const homeId=homeSt?homeSt.id:g.parts[0].f.store;
       const mode=mergeMode[key]||'sum';
-      merged={mode:mode,stores:g.parts.map(function(p){return p.f.store;}),homeId:homeId};
+      merged={mode:mode,stores:g.parts.map(function(p){return p.f.store;}),homeId:homeId,
+        labels:g.parts.map(function(p){const d=p.f.at?new Date(p.f.at):null;return {id:p.f.store,label:storeById(p.f.store).label+(p.f.stored?'（'+(d.getMonth()+1)+'/'+d.getDate()+'に取り込んだ分）':'（今回のCSV）')};})};
       if(mode==='sum'){vals=mergeParts(g.parts,homeId);g.parts.forEach(function(p){bad=bad.concat(p.bad);});}
       else{const p=g.parts.find(function(x){return x.f.store===mode;})||g.parts[0];vals=p.vals;bad=p.bad;}
     }
@@ -744,6 +779,12 @@ async function buildPlan(){
     if(exist.length>1){problems.push(s.name+'さんの'+monthLabel(month)+'のデータが2件あります。数値管理の画面で確認が必要なため、今回は保存しません。');return;}
     const cur=exist[0]||null;
     const fromStore=g.parts.length===1?g.parts[0].f.store:null;
+    // ヘルプ分だけが入っていて、所属店舗の取り込みがまだの人
+    if(!g.storeVal&&g.parts.length===1&&!hasAllFile()){
+      const hs=STORES.find(function(x){return x.db===storeOfStaff(s,month);});
+      // 所属店舗の数字を消さないよう、今は保存しない（ヘルプ分は履歴に残し、所属店舗が取り込むときに自動で合算する）
+      if(hs&&hs.id!==fromStore){pending.push(s.name+'さん（'+hs.label+'所属）の'+storeById(fromStore).label+'でのヘルプ分は、'+hs.label+'が取り込むときに自動で合算されます（今は数値管理には書き込みません）。');return;}
+    }
     const item={key:key,student_id:s.id,name:s.name,store:g.storeVal,fromStore:fromStore,merged:merged,row_id:cur?cur.id:null,existed:!!cur,before:{},after:{},cells:{},bad:bad};
     FIELDS.forEach(function(fd){
       if(!(fd.f in vals))return;
@@ -758,10 +799,10 @@ async function buildPlan(){
   });
   // 全店集計から外した両店の人（店舗別CSVでも取り込めなかった人）を知らせる
   const notes=Object.keys(allSkipped).filter(function(id){return !out.some(function(it){return it.student_id===id;});}).map(function(id){return allSkipped[id]+'さんは全店集計では ailes分・soleil分 に分けられないため取り込みません。店舗別のCSVを一緒に選ぶか、数値管理で手入力してください。';});
-  return {items:out,problems:problems,notes:notes};
+  return {items:out,problems:problems,notes:notes.concat(pending),raw:raw};
 }
 
-let previewSeq=0;
+let previewSeq=0,planRaw={};
 async function renderPreview(){
   const body=document.getElementById('prev-body');
   const seq=++previewSeq;
@@ -784,7 +825,7 @@ async function renderPreview(){
   const res=await buildPlan();
   if(seq!==previewSeq)return;          // 途中で条件が変わったら古い結果は捨てる
   if(res.error){body.innerHTML='<div class="msg err">今のデータを読み込めませんでした：'+esc(res.error)+'</div>';return;}
-  plan=res.items;
+  plan=res.items;planRaw=res.raw||{};
   const used=FIELDS.filter(function(fd){return mapping[fd.f]!=null;});
   let h='<div class="msg ok">'+monthLabel(selMonth())+'　/　店舗：<b>'+esc(files.map(function(f){return storeById(f.store).label;}).join('・'))+'</b>　/　金額：'+(usesYen?(taxMode==='incl'?'税込→税抜に変換':'税抜のまま'):'—')+'</div>';
   res.problems.forEach(function(p){h+='<div class="msg err">'+esc(p)+'</div>';});
@@ -794,11 +835,11 @@ async function renderPreview(){
   // 両方のCSVに数字がある人
   const merges=plan.filter(function(it){return it.merged;});
   if(merges.length){
-    h+='<div class="merge-box"><b>両方の店舗のCSVに数字がある人</b><div class="card-sub" style="margin:2px 0 6px">売上と客数は足し、客単価は計算し直します。再来率は足せないので所属店舗の値を使います。</div>';
+    h+='<div class="merge-box"><b>両方の店舗に数字がある人（ヘルプ分など）</b><div class="card-sub" style="margin:2px 0 6px">もう一方の店舗が前に取り込んだ数字とも合算できます。売上と客数は足し、客単価は計算し直します。再来率は足せないので所属店舗の値を使います。</div>';
     merges.forEach(function(it){
       h+='<div class="name-row"><span class="csv-name">'+esc(it.name)+'</span><select class="sel sel-sm" onchange="onMergeChange(\''+it.key+'\',this.value)">'
-        +'<option value="sum"'+(it.merged.mode==='sum'?' selected':'')+'>合算する（'+esc(storeIdsLabel(it.merged.stores.join(',')))+'）</option>'
-        +it.merged.stores.map(function(id){return '<option value="'+id+'"'+(it.merged.mode===id?' selected':'')+'>'+esc(storeById(id).label)+'のCSVの数字だけ使う</option>';}).join('')
+        +'<option value="sum"'+(it.merged.mode==='sum'?' selected':'')+'>合算する（'+esc(it.merged.labels.map(function(x){return x.label;}).join(' ＋ '))+'）</option>'
+        +it.merged.labels.map(function(x){return '<option value="'+x.id+'"'+(it.merged.mode===x.id?' selected':'')+'>'+esc(x.label)+'の数字だけ使う</option>';}).join('')
         +'</select></div>';
     });
     h+='</div>';
@@ -850,7 +891,14 @@ async function doSave(){
   }
   // 履歴を残す（元に戻すときに使う）。両店まとめて取り込んだときは1件の履歴にする
   if(done.length){
-    const {error}=await sb.from('sales_import_log').insert({month:month,store:storeIds,file_name:files.map(function(f){return f.fileName;}).join(' / '),imported_by:ME?ME.name:null,items:done});
+    const logRow={month:month,store:storeIds,file_name:files.map(function(f){return f.fileName;}).join(' / '),imported_by:ME?ME.name:null,items:done,raw:planRaw};
+    let {error}=await sb.from('sales_import_log').insert(logRow);
+    if(error&&/raw/.test(error.message)){
+      // raw列がまだない（SQL未実行）ときは、raw なしで履歴だけ残す
+      delete logRow.raw;
+      error=(await sb.from('sales_import_log').insert(logRow)).error;
+      errors.push('店舗別の数字を履歴に残せませんでした（手順書のSQLが未実行です）。ヘルプ分の自動合算が使えません。');
+    }
     if(error)errors.push('取り込み履歴の保存に失敗しました（数字は保存されています）：'+error.message);
   }
   let msg=done.length+'人分を保存しました。';
