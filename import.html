@@ -212,18 +212,80 @@ function guessHeaderIdx(rows){
   return best;
 }
 function headers(){return csv?csv.rows[csv.headerIdx]:[];}
+// BINSのように1人につき「当日」「期間」の2行が出る形式か調べる（当日/期間が入っている列の番号を返す）
+function periodCol(){
+  if(!csv)return -1;
+  const lim=Math.min(csv.rows.length,csv.headerIdx+40);
+  const maxC=Math.max.apply(null,csv.rows.slice(csv.headerIdx+1,lim).map(function(r){return r.length;}).concat([0]));
+  for(let c=0;c<maxC;c++){
+    let d=0,k=0;
+    for(let i=csv.headerIdx+1;i<lim;i++){const v=norm(csv.rows[i][c]);if(v==='当日')d++;if(v==='期間')k++;}
+    if(k>0&&(d>0||k>=2))return c;
+  }
+  return -1;
+}
+function isTotalName(name){const n=norm(name);return /^(合計|総計|小計|計|全体|店舗計|TOTAL|\*+)$/i.test(n)||n.indexOf('合計')!==-1;}
 function dataRows(){
   if(!csv||mapping.name==null||mapping.name==='')return [];
   const out=[];
+  const pc=periodCol();
+  let lastName='';
   for(let i=csv.headerIdx+1;i<csv.rows.length;i++){
     const r=csv.rows[i];
-    const name=(r[mapping.name]||'').trim();
+    let name=(r[mapping.name]||'').trim();
+    if(pc!==-1){
+      // 「当日」の行は使わず、「期間」の行（名前は上の行から引き継ぐ）だけを使う
+      if(name)lastName=name;
+      if(norm(r[pc])!=='期間')continue;
+      name=lastName;
+    }
     if(!name)continue;
-    const n=norm(name);
-    if(/^(合計|総計|小計|計|全体|店舗計|TOTAL)$/i.test(n)||n.indexOf('合計')!==-1)continue;
+    if(isTotalName(name))continue;
     out.push({idx:i,name:name,cells:r});
   }
   return out;
+}
+// 見出しが空欄でも、スタッフの名前が一番多く入っている列を「名前の列」として選ぶ
+function guessNameCol(){
+  if(!csv)return null;
+  let best=null,bestN=0;
+  const lim=Math.min(csv.rows.length,csv.headerIdx+60);
+  const maxC=Math.max.apply(null,csv.rows.slice(csv.headerIdx+1,lim).map(function(r){return r.length;}).concat([0]));
+  for(let c=0;c<maxC;c++){
+    let n=0;
+    for(let i=csv.headerIdx+1;i<lim;i++){const v=norm(csv.rows[i][c]);if(v&&students.some(function(s){return norm(s.name)===v;}))n++;}
+    if(n>bestN){bestN=n;best=c;}
+  }
+  return best;
+}
+// CSVの上の方（見出しより上）に書いてある日付・店舗名から、対象月と店舗を自動で選ぶ
+function autoPickCond(){
+  const top=csv.rows.slice(0,csv.headerIdx).map(function(r){return r.join(' ');}).join(' ');
+  const picked=[];
+  const dm=top.match(/(20\d{2})[\/\-年](\d{1,2})/);
+  if(dm){
+    const v=dm[1]+'-'+String(Number(dm[2])).padStart(2,'0');
+    const sel=document.getElementById('month-sel');
+    if([].some.call(sel.options,function(o){return o.value===v;})){sel.value=v;picked.push(monthLabel(v));}
+  }
+  const low=norm(top).toLowerCase();
+  let st=null;
+  if(low.indexOf('soleil')!==-1)st='soleil';          // 「Soleil by ailes」なので soleil を先に判定
+  else if(low.indexOf('ailes')!==-1||low.indexOf('エルズ')!==-1)st='ailes';
+  if(st){document.getElementById('store-sel').value=st;picked.push(storeById(st).label);}
+  return picked;
+}
+// その行の、取り込む項目がすべて0か空欄か（実績のない人）
+function isAllZero(cells){
+  let any=false;
+  for(const fd of FIELDS){
+    const col=mapping[fd.f];
+    if(col==null)continue;
+    const rd=readNum(cells[col]);
+    if(rd.n!=null&&rd.n!==0)return false;
+    any=true;
+  }
+  return any;
 }
 
 // ===== 列の自動推定 =====
@@ -231,10 +293,15 @@ function guessMapping(){
   const h=headers().map(norm);
   const used={};
   const m={};
-  // 名前の列
-  for(const k of NAME_KW){
-    const i=h.findIndex(function(x){return x.indexOf(k)!==-1;});
-    if(i!==-1){m.name=i;used[i]=true;break;}
+  // 名前の列：まず実際にスタッフの名前が入っている列を探す（見出しが空欄のレジにも対応）
+  const nc=guessNameCol();
+  if(nc!=null){m.name=nc;used[nc]=true;}
+  else{
+    // 見つからなければ見出しの名前で探す（「商品主担当売上」のような数字の列は除く）
+    for(const k of NAME_KW){
+      const i=h.findIndex(function(x){return x.indexOf(k)!==-1&&!/売上|金額|客数|人数|率|単価/.test(x);});
+      if(i!==-1){m.name=i;used[i]=true;break;}
+    }
   }
   // 項目の列（売上系は「売上・金額」を含む列、人数系は「客・人・数」を含む列を優先）
   FIELDS.forEach(function(fd){
@@ -242,7 +309,10 @@ function guessMapping(){
       let cands=h.map(function(x,i){return {x:x,i:i};}).filter(function(o){return !used[o.i]&&o.x.indexOf(k)!==-1;});
       if(fd.type==='yen'&&fd.f!=='unit_price'){const c2=cands.filter(function(o){return /売上|金額|売|技術/.test(o.x)&&!/客数|人数|率/.test(o.x);});if(c2.length)cands=c2;else cands=cands.filter(function(o){return !/客数|人数|率/.test(o.x);});}
       if(fd.type==='int'){const c2=cands.filter(function(o){return /客|人|数/.test(o.x)&&!/売上|金額|率/.test(o.x);});cands=c2;}
-      if(fd.type==='pct'){cands=cands.filter(function(o){return /率|%|％/.test(o.x)||k.indexOf('再来')!==-1;});}
+      // 率の項目は「率・%」が付いた列だけ（「新規再来再来客数」を再来率と取り違えないように）
+      if(fd.type==='pct'){cands=cands.filter(function(o){return /率|%|％/.test(o.x);});}
+      // 再来率顧客には「新規」の付いた列を使わない
+      if(fd.f==='return_reg'){cands=cands.filter(function(o){return o.x.indexOf('新規')===-1;});}
       if(cands.length){m[fd.f]=cands[0].i;used[cands[0].i]=true;break;}
     }
   });
@@ -330,12 +400,18 @@ async function onFile(file){
   const saved=applySavedMapping(await loadSetting(SETTINGS_KEY));
   if(saved){mapping=saved.m;taxMode=saved.tax;pctTimes100=saved.pct;}
   else{mapping=guessMapping();taxMode='';pctTimes100={};}
+  // 名前の列の見出しが空欄のレジ（BINSなど）は、名前が入っている列を探して選ぶ
+  if(mapping.name==null){const nc=guessNameCol();if(nc!=null)mapping.name=nc;}
   nameChoice={};nameHow={};
-  info.innerHTML='<div class="msg ok">✓ '+esc(csv.fileName)+'（'+(csv.rows.length-csv.headerIdx-1)+'行）'+(saved?'<br>前回保存した列の割り当てを使っています。':'')+'</div>';
+  const picked=autoPickCond();
+  const pc=periodCol();
+  info.innerHTML='<div class="msg ok">✓ '+esc(csv.fileName)+'（'+dataRows().length+'人分）'+(saved?'<br>前回保存した列の割り当てを使っています。':'')
+    +(picked.length?'<br>CSVから <b>'+esc(picked.join('・'))+'</b> を自動で選びました。違う場合は①で選び直してください。':'')
+    +(pc!==-1?'<br>「当日」の行は使わず、「期間」の行の数字を取り込みます。':'')+'</div>';
   renderAll();
 }
 function onCondChange(){if(csv)renderAll();}
-function onHeaderChange(v){csv.headerIdx=Number(v);mapping=guessMapping();nameChoice={};nameHow={};renderAll();}
+function onHeaderChange(v){csv.headerIdx=Number(v);mapping=guessMapping();if(mapping.name==null){const nc=guessNameCol();if(nc!=null)mapping.name=nc;}nameChoice={};nameHow={};renderAll();}
 function onMapChange(f,v){
   mapping[f]=(v===''?null:Number(v));
   if(f==='name'){nameChoice={};nameHow={};}
@@ -419,7 +495,11 @@ function renderNames(){
   }
   const count={};
   rows.forEach(function(r){
-    if(nameChoice[r.idx]==null){const m=matchName(r.name);nameChoice[r.idx]=m.id;nameHow[r.idx]=m.how;}
+    if(nameChoice[r.idx]==null){
+      // 実績が全部0の人は、ほかの店舗の数字を0で上書きしないよう最初は「取り込まない」にする
+      if(isAllZero(r.cells)){nameChoice[r.idx]='skip';nameHow[r.idx]='zero';}
+      else{const m=matchName(r.name);nameChoice[r.idx]=m.id;nameHow[r.idx]=m.how;}
+    }
     r.how=nameHow[r.idx];
     if(nameChoice[r.idx]!=='skip')count[nameChoice[r.idx]]=(count[nameChoice[r.idx]]||0)+1;
   });
@@ -428,6 +508,7 @@ function renderNames(){
     const id=nameChoice[r.idx];
     let badge;
     if(id!=='skip'&&count[id]>1)badge='<span class="badge ng">重複</span>';
+    else if(id==='skip'&&r.how==='zero')badge='<span class="badge off">実績0・取り込まない</span>';
     else if(id==='skip')badge=(r.how==='skip'||r.how==='manual')?'<span class="badge off">取り込まない</span>':'<span class="badge ng">未一致</span>';
     else if(r.how==='guess')badge='<span class="badge guess">推定</span>';
     else badge='<span class="badge ok">一致</span>';
