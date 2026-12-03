@@ -115,6 +115,7 @@ const EDIT_ROLES=['代表','管理者','店長','チーフ'];   // 数値管理�
 const EXCLUDE_ROLES=['管理者'];
 const RYOTEN_STORES=['両店'];
 const STORES=[{id:'ailes',db:'エルズ',label:'ailes'},{id:'soleil',db:'soleil',label:'soleil'}];
+const STORE_ALL={id:'all',db:null,label:'全店集計'};   // レジの「全店集計」CSV（1人1行・店舗の区別なし）
 const SETTINGS_KEY='sales_csv_mapping';
 const ALIAS_KEY='sales_csv_name_alias';
 
@@ -151,7 +152,7 @@ function fmt(v,type){
   return Math.round(v).toLocaleString();
 }
 function monthLabel(m){const p=m.split('-');return p[0]+'年'+Number(p[1])+'月';}
-function storeById(id){return STORES.find(function(s){return s.id===id;});}
+function storeById(id){return id==='all'?STORE_ALL:STORES.find(function(s){return s.id===id;});}
 function storeIdsLabel(v){return String(v||'').split(',').map(function(id){const s=storeById(id);return s?s.label:id;}).join('・');}
 function selMonth(){return document.getElementById('month-sel').value;}
 function firstFile(){return files[0]||null;}
@@ -290,7 +291,8 @@ function detectCond(f){
   const dm=top.match(/(20\d{2})[\/\-年](\d{1,2})/);
   if(dm)out.month=dm[1]+'-'+String(Number(dm[2])).padStart(2,'0');
   const low=norm(top).toLowerCase();
-  if(low.indexOf('soleil')!==-1)out.store='soleil';          // 「Soleil by ailes」なので soleil を先に判定
+  if(low.indexOf('全店')!==-1)out.store='all';               // 「全店集計」
+  else if(low.indexOf('soleil')!==-1)out.store='soleil';          // 「Soleil by ailes」なので soleil を先に判定
   else if(low.indexOf('ailes')!==-1||low.indexOf('エルズ')!==-1)out.store='ailes';
   return out;
 }
@@ -367,6 +369,12 @@ function matchName(csvName){
     const part=students.filter(function(s){const sn=norm(s.name);return sn.indexOf(n)!==-1||n.indexOf(sn)!==-1;});
     if(part.length===1)return {id:part[0].id,how:'guess'};
   }
+  // 名字（スペースの前）が同じスタッフが1人だけなら「推定」（「芹菜」と「芹那」のような漢字違いに対応）
+  const sur=norm(String(csvName).normalize('NFKC').trim().split(/[\s　]+/)[0]);
+  if(sur.length>=2&&sur!==n){
+    const c=students.filter(function(s){return norm(s.name).indexOf(sur)===0;});
+    if(c.length===1)return {id:c[0].id,how:'guess'};
+  }
   return {id:'skip',how:'none'};
 }
 // 各CSVの名前の結び付けを（まだなら）決める
@@ -374,11 +382,21 @@ function ensureNames(){
   files.forEach(function(f){
     dataRows(f).forEach(function(r){
       if(f.nameChoice[r.idx]!=null)return;
-      // 実績が全部0の人は、ほかの店舗の数字を0で上書きしないよう最初は「取り込まない」にする
-      if(isAllZero(f,r.cells)){f.nameChoice[r.idx]='skip';f.nameHow[r.idx]='zero';}
-      else{const m=matchName(r.name);f.nameChoice[r.idx]=m.id;f.nameHow[r.idx]=m.how;}
+      const m=matchName(r.name);
+      // 実績が全部0の人：このCSVの店舗に所属している人（永井さん・石渡さんなど）は0として取り込む
+      // ほかの店舗の人は、その店舗の数字を0で上書きしないよう最初は「取り込まない」にする
+      if(isAllZero(f,r.cells)&&!isOwnStaff(m.id,f)){f.nameChoice[r.idx]='skip';f.nameHow[r.idx]='zero';}
+      else{f.nameChoice[r.idx]=m.id;f.nameHow[r.idx]=m.how;}
     });
   });
+}
+// そのスタッフが、このCSVの店舗の所属か（全店集計のCSVなら全員が対象）
+function isOwnStaff(id,f){
+  if(!id||id==='skip')return false;
+  const s=staffById(id);if(!s)return false;
+  if(f.store==='all'||RYOTEN_STORES.includes(s.store))return true;
+  const st=storeById(f.store);
+  return !!st&&storeOfStaff(s,selMonth())===st.db;
 }
 function resetNames(){files.forEach(function(f){f.nameChoice={};f.nameHow={};});mergeMode={};}
 
@@ -395,7 +413,7 @@ function renderShell(){
   +'<div class="field" style="margin:0"><select class="sel" id="month-sel" onchange="onCondChange()">'+mOpts+'</select></div></div>'
 
   +'<div class="card"><div class="card-title"><span class="step">2</span>CSVファイルを選ぶ（両店まとめてOK）</div>'
-  +'<div class="card-sub">レジから出した<b>スタッフ別（担当者別）の集計CSV</b>を選んでください。<b>ailes と soleil の2つを同時に選べます</b>（あとから1つずつ追加しても大丈夫です）。店舗はCSVから自動で判定します。</div>'
+  +'<div class="card-sub">レジから出した<b>スタッフ別（担当者別）の集計CSV</b>を選んでください。<b>全店集計のCSVなら1つで全員分</b>を取り込めます（亀田代表だけは店舗別のCSVが必要です）。ailes・soleilの店舗別CSVを2つ同時に選ぶこともできます。店舗はCSVから自動で判定します。</div>'
   +'<label class="drop"><b>📄 CSVファイルを選ぶ</b><span>.csv / .txt　・　複数選べます</span><input type="file" id="file-inp" multiple accept=".csv,.txt,text/csv,text/plain" onchange="onFiles(this.files)"></label>'
   +'<div id="file-info" style="margin-top:10px"></div></div>'
 
@@ -440,7 +458,13 @@ async function onFiles(list){
   // 割り当て：1つ目のCSVを読んだときだけ決める（保存済みがそのまま使えればそれを、なければ自動予想）
   if(wasEmpty){
     const saved=applySavedMapping(await loadSetting(SETTINGS_KEY));
-    if(saved){mapping=saved.m;taxMode=saved.tax;pctTimes100=saved.pct;mapping._saved=true;}
+    if(saved){
+      mapping=saved.m;taxMode=saved.tax;pctTimes100=saved.pct;mapping._saved=true;
+      // レジで表示項目を増やしたとき（再来率顧客など）は、保存していない項目だけ自動で予想して補う
+      const g=guessMapping();
+      const usedCols=Object.keys(mapping).filter(function(k){return k!=='_saved';}).map(function(k){return mapping[k];});
+      FIELDS.forEach(function(fd){if(mapping[fd.f]==null&&g[fd.f]!=null&&usedCols.indexOf(g[fd.f])===-1){mapping[fd.f]=g[fd.f];usedCols.push(g[fd.f]);}});
+    }
     else{mapping=guessMapping();taxMode='';pctTimes100={};}
     if(mapping.name==null){const nc=guessNameCol(firstFile());if(nc!=null)mapping.name=nc;}
   }
@@ -456,7 +480,7 @@ function removeFile(id){
   mergeMode={};
   renderFiles([]);renderAll();
 }
-function onFileStore(id,v){const f=files.find(function(x){return x.id===id;});if(f){f.store=v;mergeMode={};}renderFiles([]);renderAll();}
+function onFileStore(id,v){const f=files.find(function(x){return x.id===id;});if(f){f.store=v;f.nameChoice={};f.nameHow={};mergeMode={};}renderFiles([]);renderAll();}
 function renderFiles(errs){
   const info=document.getElementById('file-info');
   let h=(errs||[]).map(function(e){return '<div class="msg err">'+esc(e)+'</div>';}).join('');
@@ -465,11 +489,13 @@ function renderFiles(errs){
     h+='<div class="file-item"><div class="file-head"><b>📄 '+esc(f.fileName)+'</b><button class="btn-mini red" onclick="removeFile(\''+f.id+'\')">外す</button></div>'
       +'<div class="file-meta">'+dataRows(f).length+'人分'+(pc!==-1?'・「当日」の行は使わず「期間」の行を取り込みます':'')+(i===0&&mapping._saved?'・前回保存した列の割り当てを使っています':'')+'</div>'
       +'<div class="field" style="margin:6px 0 0"><label>このCSVの店舗'+(f.store?'（CSVから自動で判定）':'')+'</label><select class="sel sel-sm'+(f.store?'':' need')+'" onchange="onFileStore(\''+f.id+'\',this.value)">'
-      +'<option value="">選んでください</option>'+STORES.map(function(s){return '<option value="'+s.id+'"'+(f.store===s.id?' selected':'')+'>'+s.label+'</option>';}).join('')+'</select></div></div>';
+      +'<option value="">選んでください</option>'+STORES.concat([STORE_ALL]).map(function(s){return '<option value="'+s.id+'"'+(f.store===s.id?' selected':'')+'>'+s.label+'</option>';}).join('')+'</select></div>'
+      +(f.store==='all'?'<div class="file-meta" style="color:#8a5a00">全店集計：1人分の数字が両店の合計になっています（ヘルプ分も合算済み）。亀田代表だけは店舗別に分けられないため、このCSVからは取り込みません。</div>':'')+'</div>';
   });
   const months=files.map(function(f){return f.month;}).filter(Boolean);
   if(months.length&&months.some(function(m){return m!==selMonth();}))h+='<div class="msg warn">⚠ CSVに書かれた月（'+esc(months.map(monthLabel).join('・'))+'）と、①で選んだ月が違います。</div>';
-  if(files.length===1)h+='<div class="card-sub" style="margin:6px 0 0">もう1店舗のCSVも、上の「CSVファイルを選ぶ」から追加できます。</div>';
+  if(files.length===1&&files[0].store==='all')h+='<div class="card-sub" style="margin:6px 0 0">亀田代表の数字も取り込みたいときは、ailes・soleilの店舗別CSVも一緒に選んでください（亀田代表だけそちらから取り込みます）。</div>';
+  else if(files.length===1)h+='<div class="card-sub" style="margin:6px 0 0">もう1店舗のCSVも、上の「CSVファイルを選ぶ」から追加できます。</div>';
   info.innerHTML=h;
 }
 function onCondChange(){if(files.length){renderFiles([]);renderAll();}}
@@ -547,12 +573,21 @@ async function saveMapping(){
 }
 
 // どのCSVに、どのスタッフの数字があるか（両方のCSVに数字がある人を見つけるため）
+function hasAllFile(){return files.some(function(f){return f.store==='all';});}
+// その人の数字を、このCSVから取り込むか（全店集計があれば、亀田代表以外は全店集計を使う／亀田代表は店舗別CSVだけ）
+function usesFile(s,f){
+  const ryo=RYOTEN_STORES.includes(s.store);
+  if(f.store==='all')return !ryo;
+  if(!ryo&&hasAllFile())return false;
+  return true;
+}
 function staffFiles(){
   const map={};
   files.forEach(function(f){
     dataRows(f).forEach(function(r){
       const id=f.nameChoice[r.idx];
       if(!id||id==='skip')return;
+      const s=staffById(id);if(!s||!usesFile(s,f))return;
       (map[id]=map[id]||[]);
       if(map[id].indexOf(f)===-1)map[id].push(f);
     });
@@ -566,9 +601,10 @@ function renderNames(){
   const sf=staffFiles();
   let h='';
   files.forEach(function(f){
-    const store=storeById(f.store);
+    const isAll=f.store==='all';
+    const store=isAll?null:storeById(f.store);
     const rows=dataRows(f);
-    if(files.length>1)h+='<div class="name-sec">'+(store?esc(store.label):'店舗未選択')+'のCSV <span>'+esc(f.fileName)+'</span></div>';
+    if(files.length>1)h+='<div class="name-sec">'+(isAll?'全店集計':(store?esc(store.label):'店舗未選択'))+'のCSV <span>'+esc(f.fileName)+'</span></div>';
     if(colOf(f,'name')<0){h+='<div class="msg err">このCSVには、1つ目のCSVと同じ「スタッフ名の列」がありません。レジから同じ形で出し直してください。</div>';return;}
     if(!rows.length){h+='<div class="msg err">名前の入った行が見つかりません。見出しの行・スタッフ名の列を確認してください。</div>';return;}
     // 選択肢：このCSVの店舗のスタッフを先に
@@ -596,8 +632,10 @@ function renderNames(){
         const s=staffById(id);
         const ryo=s&&RYOTEN_STORES.includes(s.store);
         if(s&&count[id]>1)h+='<div class="note-small">⚠ 同じスタッフに2行以上が結び付いています。どちらか一方を「取り込まない」にしてください（このスタッフは保存しません）。</div>';
+        else if(s&&ryo&&isAll)h+='<div class="note-small">⚠ '+esc(s.name)+'さんは数字を ailes分・soleil分 に分けて保存しているため、全店集計からは取り込みません。'+(files.some(function(x){return x.store&&x.store!=='all';})?'店舗別のCSVから取り込みます。':'店舗別のCSVを一緒に選ぶか、数値管理で手入力してください。')+'</div>';
+        else if(s&&!ryo&&!isAll&&hasAllFile())h+='<div class="note-small">全店集計のCSVの数字を使うので、このCSVからは取り込みません。</div>';
         else if(s&&!ryo&&(sf[id]||[]).length>1)h+='<div class="note-small">⚠ '+esc(s.name)+'さんは両方の店舗のCSVに数字があります（ヘルプ分など）。⑤で「合算する」か「片方だけ使う」かを選べます。</div>';
-        else if(s&&!ryo&&store&&storeOfStaff(s,month)!==store.db)h+='<div class="note-small">⚠ '+esc(s.name)+'さんは'+monthLabel(month)+'時点で「'+esc(storeLabel(storeOfStaff(s,month)))+'」所属です。ヘルプ分の可能性があります。保存すると本人の数字（店舗に関係なく1人1つ）が上書きされます。</div>';
+        else if(s&&!ryo&&store&&!hasAllFile()&&storeOfStaff(s,month)!==store.db)h+='<div class="note-small">⚠ '+esc(s.name)+'さんは'+monthLabel(month)+'時点で「'+esc(storeLabel(storeOfStaff(s,month)))+'」所属です。ヘルプ分の可能性があります。保存すると本人の数字（店舗に関係なく1人1つ）が上書きされます。</div>';
       }
       h+='</div>';
     });
@@ -639,7 +677,14 @@ function mergeParts(parts,homeStoreId){
   FIELDS.forEach(function(fd){
     const has=parts.filter(function(p){return fd.f in p.vals;});
     if(!has.length)return;
-    if(fd.type==='pct'){vals[fd.f]=(fd.f in home.vals)?home.vals[fd.f]:has[0].vals[fd.f];return;}
+    if(fd.type==='pct'){
+      // 再来率：所属店舗の値を使う。ただし所属店舗が0%で、もう一方だけに値があるときはそちらを使う
+      //（例：異動した人は、基準月のお客様が前の店舗にいるため、今の店舗では0%になる）
+      const hv=(fd.f in home.vals)?home.vals[fd.f]:null;
+      const other=has.map(function(p){return p.vals[fd.f];}).filter(function(v){return v!=null&&v!==0;});
+      vals[fd.f]=(hv!=null&&hv!==0)?hv:(other.length?other[0]:hv);
+      return;
+    }
     const nums=has.map(function(p){return p.vals[fd.f];}).filter(function(v){return v!=null;});
     vals[fd.f]=nums.length?nums.reduce(function(a,b){return a+b;},0):null;
   });
@@ -656,7 +701,7 @@ async function buildPlan(){
   const month=selMonth();
   const {data,error}=await sb.from('sales_data').select('*').eq('month',month);
   if(error)return {error:error.message};
-  const groups={},order=[],problems=[];
+  const groups={},order=[],problems=[],allSkipped={};
   files.forEach(function(f){
     const rows=dataRows(f);
     const count={};
@@ -666,6 +711,7 @@ async function buildPlan(){
       if(!id||id==='skip'||count[id]>1)return;
       const s=staffById(id);if(!s)return;
       const ryo=RYOTEN_STORES.includes(s.store);
+      if(!usesFile(s,f)){if(ryo&&f.store==='all')allSkipped[id]=s.name;return;}
       const key=ryo?id+'|'+f.store:id;        // 両店の人（亀田代表）だけ店舗別に保存
       if(!groups[key]){groups[key]={key:key,s:s,storeVal:ryo?f.store:null,parts:[]};order.push(key);}
       const vals={},bad=[];
@@ -710,7 +756,9 @@ async function buildPlan(){
     });
     out.push(item);
   });
-  return {items:out,problems:problems};
+  // 全店集計から外した両店の人（店舗別CSVでも取り込めなかった人）を知らせる
+  const notes=Object.keys(allSkipped).filter(function(id){return !out.some(function(it){return it.student_id===id;});}).map(function(id){return allSkipped[id]+'さんは全店集計では ailes分・soleil分 に分けられないため取り込みません。店舗別のCSVを一緒に選ぶか、数値管理で手入力してください。';});
+  return {items:out,problems:problems,notes:notes};
 }
 
 let previewSeq=0;
@@ -725,7 +773,7 @@ async function renderPreview(){
   const usesYen=FIELDS.some(function(fd){return fd.type==='yen'&&mapping[fd.f]!=null;});
   if(usesYen&&!taxMode)blockers.push('「CSVの金額は税込？税抜？」を選んでください。');
   files.forEach(function(f){if(!f.store)blockers.push(f.fileName+' の店舗を②で選んでください。');});
-  STORES.forEach(function(st){if(files.filter(function(f){return f.store===st.id;}).length>1)blockers.push(st.label+'のCSVが2つあります。どちらかを外してください。');});
+  STORES.concat([STORE_ALL]).forEach(function(st){if(files.filter(function(f){return f.store===st.id;}).length>1)blockers.push(st.label+'のCSVが2つあります。どちらかを外してください。');});
   files.forEach(function(f,i){
     if(i===0)return;
     const miss=FIELDS.filter(function(fd){return mapping[fd.f]!=null&&colOf(f,fd.f)<0;}).map(function(fd){return fd.label;});
@@ -740,6 +788,7 @@ async function renderPreview(){
   const used=FIELDS.filter(function(fd){return mapping[fd.f]!=null;});
   let h='<div class="msg ok">'+monthLabel(selMonth())+'　/　店舗：<b>'+esc(files.map(function(f){return storeById(f.store).label;}).join('・'))+'</b>　/　金額：'+(usesYen?(taxMode==='incl'?'税込→税抜に変換':'税抜のまま'):'—')+'</div>';
   res.problems.forEach(function(p){h+='<div class="msg err">'+esc(p)+'</div>';});
+  (res.notes||[]).forEach(function(p){h+='<div class="msg warn">'+esc(p)+'</div>';});
   const bads=plan.filter(function(it){return it.bad.length;});
   if(bads.length)h+='<div class="msg warn">数字として読めない値は取り込まずに今の値を残します：<br>'+bads.map(function(it){return esc(it.name)+'：'+esc(it.bad.join('、'));}).join('<br>')+'</div>';
   // 両方のCSVに数字がある人
@@ -761,7 +810,7 @@ async function renderPreview(){
     let sub='';
     if(it.store)sub=storeById(it.store).label+'分';
     else if(it.merged)sub=it.merged.mode==='sum'?'両店合算':storeById(it.merged.mode).label+'のCSV';
-    else if(files.length>1&&it.fromStore)sub=storeById(it.fromStore).label+'のCSV';
+    else if(files.length>1&&it.fromStore)sub=storeById(it.fromStore).label+(it.fromStore==='all'?'':'のCSV');
     h+='<tr><td><b>'+esc(it.name)+'</b>'+(sub?'<span class="old">'+esc(sub)+'</span>':'')+(it.existed?'':'<span class="old">新しく作成</span>')+'</td>';
     used.forEach(function(fd){
       const c=it.cells[fd.f];
