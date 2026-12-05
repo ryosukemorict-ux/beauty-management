@@ -123,7 +123,7 @@ const ALIAS_KEY='sales_csv_name_alias';
 const FIELDS=[
   {f:'meimei_sales',  label:'指名技術売上', type:'yen', kw:['指名技術','指名売上','指名']},
   {f:'free_sales',    label:'フリー売上',   type:'yen', kw:['フリー技術','フリー売上','フリー']},
-  {f:'tanden',        label:'店販売上',     type:'yen', kw:['店販','物販','商品売上','商品']},
+  {f:'tanden',        label:'店販売上',     type:'yen', kw:['商品処理売上','店販','物販','商品売上','商品']},
   {f:'meimei_clients',label:'指名入客数',   type:'int', kw:['指名客数','指名人数','指名入客','指名']},
   {f:'free_clients',  label:'フリー入客数', type:'int', kw:['フリー客数','フリー人数','フリー入客','フリー']},
   {f:'unit_price',    label:'客単価',       type:'yen', kw:['客単価','単価']},
@@ -335,6 +335,8 @@ function guessMapping(){
       if(fd.type==='pct'){cands=cands.filter(function(o){return /率|%|％/.test(o.x);});}
       // 再来率顧客には「新規」の付いた列を使わない
       if(fd.f==='return_reg'){cands=cands.filter(function(o){return o.x.indexOf('新規')===-1;});}
+      // 店販売上には「商品主担当売上」を使わない（アシスタントの店販がスタイリストに付いてしまうため）
+      if(fd.f==='tanden'){cands=cands.filter(function(o){return o.x.indexOf('主担当')===-1;});}
       if(cands.length){m[fd.f]=cands[0].i;used[cands[0].i]=true;break;}
     }
   });
@@ -464,6 +466,9 @@ async function onFiles(list){
       const g=guessMapping();
       const usedCols=Object.keys(mapping).filter(function(k){return k!=='_saved';}).map(function(k){return mapping[k];});
       FIELDS.forEach(function(fd){if(mapping[fd.f]==null&&g[fd.f]!=null&&usedCols.indexOf(g[fd.f])===-1){mapping[fd.f]=g[fd.f];usedCols.push(g[fd.f]);}});
+      // 店販売上は「商品処理売上」の列があれば必ずそれを使う（前に「商品主担当売上」で保存していても置き換える）
+      const shori=headers(firstFile()).map(norm).findIndex(function(x){return x.indexOf('処理売上')!==-1&&x.indexOf('商品')!==-1;});
+      if(shori!==-1)mapping.tanden=shori;
     }
     else{mapping=guessMapping();taxMode='';pctTimes100={};}
     if(mapping.name==null){const nc=guessNameCol(firstFile());if(nc!=null)mapping.name=nc;}
