@@ -1,1 +1,71 @@
+-- 面談シート機能（2026/12）：3つのテーブルを作る
+-- Supabase → SQL Editor に全部貼り付けて「Run」
 
+-- ① 面談前シート＋面談記録（スタッフ1人・1か月で1行）
+create table if not exists interview_sheets (
+  id uuid primary key default gen_random_uuid(),
+  month text not null,                 -- 例：2026-12
+  student_id uuid not null,
+  store text,                          -- その月の所属店舗（エルズ／soleil）
+  self_score int,                      -- ① 自己評価 1〜5
+  self_reason text,
+  good text,                           -- ② うまくいったこと
+  trouble text,                        -- ③ 困っていること
+  worry text,                          -- ④ 悩み
+  company_request text,                -- ⑤ 会社への要望
+  consult text,                        -- ⑥ 相談したいこと
+  workload int,                        -- ⑦ 負担感 1〜5
+  next_goal text,                      -- ⑧ 来月の目標
+  secret_note text,                    -- ⑨ 代表だけに伝えたいこと
+  submitted_at timestamptz,
+  updated_at timestamptz,
+  interviewer text,                    -- ここから面談する人が記入
+  interview_date date,
+  mgr_memo text,
+  mgr_issue text,
+  escalate boolean default false,
+  escalate_note text,
+  mgr_updated_at timestamptz,
+  created_at timestamptz default now(),
+  unique (month, student_id)
+);
+
+-- ② 面談で決めたアクション
+create table if not exists interview_actions (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null,
+  month text not null,                 -- 決めた月
+  owner text,                          -- 担当（本人／店長／チーフ／代表／会社）
+  task text not null,
+  due_date date,
+  status text default '未着手',        -- 未着手／対応中／完了
+  created_at timestamptz default now(),
+  updated_at timestamptz
+);
+
+-- ③ 保存したAI分析
+create table if not exists interview_analyses (
+  id uuid primary key default gen_random_uuid(),
+  period_label text,
+  month_from text,
+  month_to text,
+  store text,                          -- all／エルズ／soleil
+  content text,
+  created_by text,
+  created_at timestamptz default now()
+);
+
+-- 画面から読み書きできるようにする（他のテーブルと同じ扱い）
+alter table interview_sheets enable row level security;
+alter table interview_actions enable row level security;
+alter table interview_analyses enable row level security;
+drop policy if exists "app_all" on interview_sheets;
+drop policy if exists "app_all" on interview_actions;
+drop policy if exists "app_all" on interview_analyses;
+create policy "app_all" on interview_sheets for all to anon, authenticated using (true) with check (true);
+create policy "app_all" on interview_actions for all to anon, authenticated using (true) with check (true);
+create policy "app_all" on interview_analyses for all to anon, authenticated using (true) with check (true);
+
+-- 画面（API）からの読み書きを許可する（2026/10/30以降のSupabaseでは、新しい表に必ず必要）
+grant select, insert, update, delete on interview_sheets, interview_actions, interview_analyses to anon, authenticated, service_role;
+notify pgrst, 'reload schema';
