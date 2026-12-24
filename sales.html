@@ -87,6 +87,9 @@ tbody tr:hover td:first-child{background:#fffbf7;}
 .num-inp.pct{width:48px;}
 .tbl-sel{font-family:'Noto Sans JP',sans-serif;font-size:11px;padding:3px 16px 3px 4px;border-radius:4px;border:1px solid var(--soft);background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%237a6a58'/%3E%3C/svg%3E") no-repeat right 3px center;appearance:none;-webkit-appearance:none;cursor:pointer;color:#3a3028;width:58px;}
 .tbl-sel:focus{outline:none;border-color:var(--gold);}
+.pct-badge{display:inline-block;font-size:9px;padding:1px 5px;border-radius:8px;background:#fde7d9;color:#b5532a;margin-left:4px;font-weight:700;vertical-align:middle;}
+.tp-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:6px 8px;border-bottom:1px solid #f0ebe5;}
+.tp-del{font-size:11px;border:none;background:#ede8e2;color:var(--mid);border-radius:6px;padding:3px 8px;cursor:pointer;}
 .auto-val{font-size:12px;font-weight:700;color:var(--dark);}
 .auto-val-sub{font-size:9px;color:var(--mid);font-weight:400;display:block;}
 .empty-msg{text-align:center;color:var(--soft);padding:40px;font-size:13px;}
@@ -184,6 +187,32 @@ tbody tr:hover td:first-child{background:#fffbf7;}
   </div>
 </div>
 
+<div class="modal-overlay" id="targetpct-modal">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-title">🎯 スタッフ別 目標割合</div>
+    <div style="font-size:12px;color:var(--mid);margin-bottom:14px;text-align:center">時短勤務などで目標を下げたいスタッフの割合を設定します。<br>目標＝役職別基準値 × 割合（設定がない人は100%）</div>
+    <div style="font-size:12px;font-weight:700;margin-bottom:6px">新しく設定する</div>
+    <div class="modal-row" style="flex-direction:column;gap:8px;margin-bottom:10px">
+      <select class="modal-sel" id="tp-staff"></select>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="number" id="tp-pct" min="1" max="100" placeholder="50" style="font-family:'Noto Sans JP',sans-serif;font-size:14px;padding:8px 12px;border-radius:8px;border:1.5px solid var(--gold-light);width:90px;outline:none;">
+        <span style="font-size:13px">%</span>
+        <select class="modal-sel" id="tp-from"></select>
+        <span style="font-size:12px;white-space:nowrap">から</span>
+      </div>
+    </div>
+    <div id="tp-err" style="font-size:12px;color:var(--red);text-align:center;min-height:16px;margin-bottom:6px;"></div>
+    <div class="modal-actions" style="margin-bottom:16px">
+      <button class="btn btn-dark" onclick="saveTargetPct()">設定する</button>
+    </div>
+    <div style="font-size:12px;font-weight:700;margin-bottom:6px">設定中・予定</div>
+    <div id="tp-list" style="max-height:220px;overflow-y:auto;margin-bottom:14px"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeTargetPctModal()">閉じる</button>
+    </div>
+  </div>
+</div>
+
 <div class="main">
   <div class="month-selector">
     <label>対象月</label>
@@ -194,6 +223,7 @@ tbody tr:hover td:first-child{background:#fffbf7;}
     <button onclick="showAllocModal()" style="font-family:'Noto Sans JP',sans-serif;font-size:12px;padding:6px 14px;border-radius:7px;border:1.5px solid var(--gold-light);background:white;color:var(--mid);cursor:pointer;">⚙️ 按分設定</button>
     <button id="btn-productivity" onclick="showProductivityModal()" style="display:none;font-family:'Noto Sans JP',sans-serif;font-size:12px;padding:6px 14px;border-radius:7px;border:1.5px solid var(--gold-light);background:white;color:var(--mid);cursor:pointer;">📊 役職別基準値</button>
     <button id="btn-material" onclick="showMaterialModal()" style="display:none;font-family:'Noto Sans JP',sans-serif;font-size:12px;padding:6px 14px;border-radius:7px;border:1.5px solid var(--gold-light);background:white;color:var(--mid);cursor:pointer;">🧾 材料比率</button>
+    <button id="btn-targetpct" onclick="showTargetPctModal()" style="display:none;font-family:'Noto Sans JP',sans-serif;font-size:12px;padding:6px 14px;border-radius:7px;border:1.5px solid var(--gold-light);background:white;color:var(--mid);cursor:pointer;">🎯 目標割合</button>
     <button id="btn-import" onclick="location.href='import.html'" style="display:none;font-family:'Noto Sans JP',sans-serif;font-size:12px;padding:6px 14px;border-radius:7px;border:1.5px solid var(--gold-light);background:white;color:var(--mid);cursor:pointer;">📥 CSV取り込み</button>
   </div>
   <div class="store-tabs">
@@ -330,6 +360,90 @@ async function saveAlloc(){
 
 function canEditProductivity(){return ME&&PRODUCTIVITY_EDIT_ROLES.includes(ME.position);}
 function canEditMaterial(){return ME&&PRODUCTIVITY_EDIT_ROLES.includes(ME.position);}
+/* スタッフ別 目標割合の編集権限（チーフ以上） */
+function canEditTargetPct(){return ME&&PRODUCTIVITY_EDIT_ROLES.includes(ME.position);}
+
+/* ===== スタッフ別 目標割合（異動履歴 assignment_history に attribute='target_pct' で保存） ===== */
+/* その月の目標割合（%）。設定がなければ100 */
+function targetPctOf(s,month){
+  const v=valueAsOf(assignHistory,s.id,'target_pct',monthToDate(month));
+  const n=Number(v);
+  return (v===null||v===undefined||v===''||isNaN(n))?100:n;
+}
+/* スタッフ1人の目標（税抜）＝役職別基準値 × 代表按分 × 目標割合。表・入力直後・店舗合計で共通 */
+function staffTarget(s){
+  const allocPct=RYOTEN_STORES.includes(s.store)
+    ?(currentStore==='ailes'?(allocation.ailes_pct||50)/100
+      :currentStore==='soleil'?(allocation.soleil_pct||50)/100:1)
+    :1;
+  return Math.round((roleProductivity[s.position]||0)*allocPct*targetPctOf(s,currentMonth)/100);
+}
+function showTargetPctModal(){
+  if(!canEditTargetPct())return;
+  const list=students.slice().sort(function(a,b){
+    const ai=POS_ORDER.indexOf(a.position||''),bi=POS_ORDER.indexOf(b.position||'');
+    return (ai===-1?999:ai)-(bi===-1?999:bi);
+  });
+  document.getElementById('tp-staff').innerHTML='<option value="">スタッフを選ぶ</option>'+list.map(function(s){
+    return '<option value="'+s.id+'">'+esc(s.name)+'（'+esc(s.position||'')+'）</option>';
+  }).join('');
+  document.getElementById('tp-from').innerHTML=months.map(function(m){
+    const p=m.split('-');
+    return '<option value="'+m+'"'+(m===currentMonth?' selected':'')+'>'+p[0]+'年'+parseInt(p[1])+'月</option>';
+  }).join('');
+  document.getElementById('tp-pct').value='';
+  document.getElementById('tp-err').textContent='';
+  renderTargetPctList();
+  document.getElementById('targetpct-modal').classList.add('show');
+}
+function closeTargetPctModal(){document.getElementById('targetpct-modal').classList.remove('show');}
+function renderTargetPctList(){
+  const rows=assignHistory.filter(function(h){return h.attribute==='target_pct';})
+    .sort(function(a,b){
+      const na=(students.find(function(s){return s.id===a.student_id;})||{}).name||'';
+      const nb=(students.find(function(s){return s.id===b.student_id;})||{}).name||'';
+      if(na!==nb)return na<nb?-1:1;
+      return a.effective_from<b.effective_from?-1:1;
+    });
+  const wrap=document.getElementById('tp-list');
+  if(!rows.length){wrap.innerHTML='<div style="font-size:12px;color:var(--mid);text-align:center;padding:8px">設定はありません（全員100%）</div>';return;}
+  wrap.innerHTML=rows.map(function(h){
+    const s=students.find(function(x){return x.id===h.student_id;});
+    const p=String(h.effective_from||'').slice(0,7).split('-');
+    return '<div class="tp-row"><span>'+esc(s?s.name:'（退職者）')+'　<b>'+esc(h.value)+'%</b>　'+p[0]+'年'+parseInt(p[1])+'月から</span>'
+      +'<button class="tp-del" onclick="deleteTargetPct(\''+h.id+'\')">取消</button></div>';
+  }).join('');
+}
+async function saveTargetPct(){
+  if(!canEditTargetPct())return;
+  const sid=document.getElementById('tp-staff').value;
+  const pct=Number(document.getElementById('tp-pct').value);
+  const from=document.getElementById('tp-from').value;
+  const err=document.getElementById('tp-err');
+  if(!sid){err.textContent='スタッフを選んでください';return;}
+  if(!pct||pct<1||pct>100){err.textContent='割合は1〜100で入力してください（元に戻すときは100）';return;}
+  const date=monthToDate(from);
+  /* 同じ人・同じ開始月の設定があれば上書き、なければ追加 */
+  const same=assignHistory.find(function(h){return h.attribute==='target_pct'&&h.student_id===sid&&h.effective_from===date;});
+  let res;
+  if(same)res=await sb.from('assignment_history').update({value:String(pct)}).eq('id',same.id);
+  else res=await sb.from('assignment_history').insert({student_id:sid,attribute:'target_pct',value:String(pct),effective_from:date,note:null});
+  if(res.error){err.textContent='保存できませんでした：'+res.error.message;return;}
+  err.textContent='';
+  document.getElementById('tp-pct').value='';
+  assignHistory=await loadAssignmentHistory(sb);
+  renderTargetPctList();
+  renderTable();
+}
+async function deleteTargetPct(id){
+  if(!canEditTargetPct())return;
+  if(!confirm('この設定を取り消しますか？'))return;
+  const {error}=await sb.from('assignment_history').delete().eq('id',id);
+  if(error){alert('取り消せませんでした：'+error.message);return;}
+  assignHistory=await loadAssignmentHistory(sb);
+  renderTargetPctList();
+  renderTable();
+}
 
 async function loadProductivity(){
   const {data}=await sb.from('role_productivity').select('*').lte('month',currentMonth).order('month',{ascending:false});
@@ -569,13 +683,10 @@ function renderTable(){
         ?Math.round(Number(calcResult(salesData[getKey(s.id,'ailes')]||{}))+Number(calcResult(salesData[getKey(s.id,'soleil')]||{})))
         :calcResult(d);
     return '<tr>'
-      +'<td>'+esc(s.name)+'<span class="pos-badge">'+esc(s.position||'')+'</span></td>'
+      +'<td>'+esc(s.name)+'<span class="pos-badge">'+esc(s.position||'')+'</span>'
+        +(targetPctOf(s,currentMonth)!==100?'<span class="pct-badge">目標'+targetPctOf(s,currentMonth)+'%</span>':'')+'</td>'
       +(function(){
-        const targetPct=RYOTEN_STORES.includes(s.store)
-          ?(currentStore==='ailes'?(allocation.ailes_pct||50)/100
-            :currentStore==='soleil'?(allocation.soleil_pct||50)/100:1)
-          :1;
-        var rt=Math.round((roleProductivity[s.position]||0)*targetPct);
+        var rt=staffTarget(s);
         var r40=isRyotenAll?calc40(salesData[getKey(s.id,'ailes')]||{})+calc40(salesData[getKey(s.id,'soleil')]||{}):calc40(d);
         return '<td><span class="auto-val">'+(rt?rt.toLocaleString():'—')+'</span><span class="auto-val-sub" id="r40-'+s.id+'">'+(rt&&r40?'実績 '+r40.toLocaleString()+'（'+pctText(r40,rt)+'）':'')+'</span></td>';
       })()
@@ -606,8 +717,7 @@ function renderTable(){
       const el4=document.getElementById('r40-'+sid);
       if(el4){
         const st=students.find(function(x){return x.id===sid;});
-        const pct=st&&RYOTEN_STORES.includes(st.store)?((currentStore==='ailes'?(allocation.ailes_pct||50):(allocation.soleil_pct||50))/100):1;
-        const rt=Math.round((roleProductivity[st?st.position:'']||0)*pct);
+        const rt=st?staffTarget(st):0;
         const r40=calc40(salesData[key]);
         el4.textContent=rt&&r40?'実績 '+r40.toLocaleString()+'（'+pctText(r40,rt)+'）':'';
       }
@@ -626,11 +736,7 @@ else if(currentStore==='soleil')list=list.filter(function(s){return getStoreForM
   let target=0,result=0,meimei=0,free=0,clients=0,tanden=0,r40=0;
   list.forEach(function(s){
     const isRyoten=RYOTEN_STORES.includes(s.store);
-    const targetPct=isRyoten
-      ?(currentStore==='ailes'?(allocation.ailes_pct||50)/100
-        :currentStore==='soleil'?(allocation.soleil_pct||50)/100:1)
-      :1;
-    target+=Math.round(Number(roleProductivity[s.position]||0)*targetPct);
+    target+=staffTarget(s);
     let dList;
     if(isRyoten&&currentStore==='all')dList=[salesData[getKey(s.id,'ailes')]||{},salesData[getKey(s.id,'soleil')]||{}];
     else if(isRyoten)dList=[salesData[getKey(s.id,currentStore)]||{}];
@@ -688,6 +794,7 @@ async function loadAll(){
   if(canEditProductivity())document.getElementById('btn-productivity').style.display='';
   if(canEditMaterial())document.getElementById('btn-material').style.display='';
   if(canEditProductivity())document.getElementById('btn-import').style.display='';
+  if(canEditTargetPct())document.getElementById('btn-targetpct').style.display='';
   const {data}=await sb.from('students').select('*').order('created_at');
   students=(data||[]).filter(function(s){return s.is_active!==false&&!EXCLUDE_ROLES.includes(s.position);});
   assignHistory=await loadAssignmentHistory(sb);
@@ -759,6 +866,9 @@ async function saveSalesData(sid,field,val,store){
 
 document.getElementById('add-month-modal').addEventListener('click',function(e){
   if(e.target===this)closeAddModal();
+});
+document.getElementById('targetpct-modal').addEventListener('click',function(e){
+  if(e.target===this)closeTargetPctModal();
 });
 
 loadAll();
