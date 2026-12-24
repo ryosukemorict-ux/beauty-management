@@ -87,6 +87,7 @@ input[type="date"].inp{-webkit-appearance:none;appearance:none;display:block;min
   <div class="tabs">
     <button class="tab-btn active" data-tab="monthly" onclick="switchTab('monthly')">📋 月末報告</button>
     <button class="tab-btn" data-tab="store" onclick="switchTab('store')">🏪 店舗ミーティング</button>
+    <button class="tab-btn" data-tab="sheet" onclick="location.href='interview.html'">📝 面談シート</button>
     <button class="tab-btn" data-tab="interview" onclick="switchTab('interview')">💬 面談報告</button>
     <button class="tab-btn" data-tab="repnote" onclick="switchTab('repnote')" id="tab-btn-repnote" style="display:none">🔒 代表管理</button>
     <button class="tab-btn" data-tab="exec" onclick="switchTab('exec')">🏛 幹部会議</button>
@@ -1231,7 +1232,7 @@ async function deleteOther(id){
     document.getElementById('app-wrap').style.display='block';
     const isFullAccess=ALLOWED_ROLES.includes(ME.position);
     if(!isFullAccess){
-      document.querySelectorAll('.tab-btn').forEach(function(b){if(b.dataset.tab!=='seminar'&&b.dataset.tab!=='other')b.style.display='none';});
+      document.querySelectorAll('.tab-btn').forEach(function(b){if(b.dataset.tab!=='seminar'&&b.dataset.tab!=='other'&&b.dataset.tab!=='sheet')b.style.display='none';});
       switchTab('seminar');
     }else{
       monthOptions(document.getElementById('mo-month'),null);
