@@ -1,71 +1,640 @@
--- 面談シート機能（2026/12）：3つのテーブルを作る
--- Supabase → SQL Editor に全部貼り付けて「Run」
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>面談シート | ailes group</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="ailes group">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assignment-history.js"></script>
+<style>
+:root{
+  --cream:#faf6f0;--gold:#c9a96e;--gold-light:#e8d5b0;--dark:#1a1410;
+  --mid:#7a6a58;--soft:#c4b49e;--accent:#8b5e3c;--green:#4a7c59;
+  --red:#c0392b;--blue:#2980b9;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--cream);font-family:'Noto Sans JP',sans-serif;color:var(--dark);min-height:100vh;}
+.top-bar{background:var(--dark);color:var(--gold-light);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.top-bar-title{font-family:'Playfair Display',serif;font-size:17px;letter-spacing:1px;}
+.back-link{color:var(--gold-light);text-decoration:none;font-size:13px;opacity:0.85;}
+.wrap{max-width:900px;margin:0 auto;padding:16px 14px 80px;}
+.tabs{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:16px;border-bottom:2px solid var(--gold-light);}
+.tab-btn{font-family:'Noto Sans JP',sans-serif;font-size:12.5px;font-weight:600;padding:10px 14px;border:none;background:none;color:var(--mid);cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-2px;}
+.tab-btn.active{color:var(--gold);border-bottom-color:var(--gold);}
+.panel{display:none;}
+.panel.active{display:block;}
+.card{background:white;border:1px solid var(--gold-light);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px rgba(0,0,0,0.04);}
+.card-title{font-size:12px;letter-spacing:1.5px;color:var(--mid);margin-bottom:12px;font-weight:600;}
+.filter-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
+.sel{font-family:'Noto Sans JP',sans-serif;font-size:13px;padding:7px 26px 7px 10px;border-radius:8px;border:1.5px solid var(--gold-light);outline:none;cursor:pointer;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%237a6a58'/%3E%3C/svg%3E") no-repeat right 8px center;appearance:none;-webkit-appearance:none;color:var(--dark);}
+.inp,.txt{font-family:'Noto Sans JP',sans-serif;font-size:16px;padding:9px 12px;border-radius:8px;border:1.5px solid var(--gold-light);outline:none;background:#fdfaf6;width:100%;}
+input[type="date"].inp{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:42px;text-align:left;}
+.inp:focus,.txt:focus{border-color:var(--gold);}
+.txt{resize:vertical;min-height:72px;line-height:1.6;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:13px;color:var(--dark);margin-bottom:4px;font-weight:700;}
+.field .hint{font-size:11.5px;color:var(--mid);margin-bottom:6px;}
+.btn{font-family:'Noto Sans JP',sans-serif;font-size:13px;font-weight:600;padding:9px 16px;border-radius:8px;border:none;cursor:pointer;}
+.btn-dark{background:var(--dark);color:white;}
+.btn-gold{background:var(--gold);color:white;}
+.btn-outline{background:white;color:#3a3028;border:1.5px solid var(--soft);}
+.btn-red{background:#fdf0ef;color:var(--red);border:1px solid #f5c6c3;}
+.btn-sm{padding:6px 12px;font-size:12px;}
+.btn-xs{padding:4px 10px;font-size:11px;}
+.save-row{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap;}
+.empty-msg{text-align:center;color:var(--soft);font-size:13px;padding:24px;}
+.locked{text-align:center;padding:60px 20px;color:var(--mid);font-size:14px;}
+.month-nav{display:flex;align-items:center;gap:4px;}
+.month-nav-btn{font-family:'Noto Sans JP',sans-serif;font-size:15px;font-weight:700;padding:6px 12px;border-radius:8px;border:1.5px solid var(--gold-light);background:white;color:var(--gold);cursor:pointer;line-height:1;}
+.scale{display:flex;gap:6px;flex-wrap:wrap;}
+.scale label{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;border:1.5px solid var(--gold-light);border-radius:8px;background:white;font-size:14px;font-weight:700;cursor:pointer;margin:0;color:var(--mid);}
+.scale input{display:none;}
+.scale input:checked+span{color:white;}
+.scale label:has(input:checked){background:var(--gold);border-color:var(--gold);color:white;}
+.scale-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--mid);margin-top:4px;max-width:270px;}
+.status{font-size:12px;text-align:center;color:var(--mid);min-height:18px;margin-top:6px;}
+.chip{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:4px;}
+.chip-ok{background:#e6f2ea;color:var(--green);}
+.chip-no{background:#f5f0eb;color:var(--soft);}
+.chip-warn{background:#fdf0ef;color:var(--red);}
+.staff-row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:white;border:1px solid var(--gold-light);border-radius:10px;padding:12px;margin-bottom:8px;cursor:pointer;flex-wrap:wrap;}
+.staff-row b{font-size:14px;}
+.pos{font-size:11px;color:var(--mid);margin-left:4px;}
+.qa{margin-bottom:12px;}
+.qa-q{font-size:11.5px;color:var(--gold);font-weight:700;}
+.qa-a{font-size:13.5px;line-height:1.7;white-space:pre-wrap;}
+.qa-a.empty{color:var(--soft);}
+.secret{background:#fff6e8;border:1px dashed var(--gold);border-radius:8px;padding:8px 10px;}
+.act{background:#fdfaf6;border:1px solid var(--gold-light);border-radius:10px;padding:10px;margin-bottom:8px;}
+.act-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mid);}
+.act-task{font-size:13.5px;margin:4px 0;white-space:pre-wrap;}
+.overdue{color:var(--red);font-weight:700;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+@media(max-width:600px){.grid2{grid-template-columns:1fr;}}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;}
+.kpi div{background:white;border:1px solid var(--gold-light);border-radius:10px;padding:12px;}
+.kpi small{display:block;font-size:11px;color:var(--mid);}
+.kpi b{font-size:22px;}
+.kpi span{display:block;font-size:11px;color:var(--mid);}
+.bar-row{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:6px;}
+.bar-row .lb{width:70px;flex:none;color:var(--mid);}
+.bar-row .bar{flex:1;background:#f5f0eb;border-radius:6px;height:14px;overflow:hidden;}
+.bar-row .bar i{display:block;height:100%;background:var(--gold);}
+.bar-row .v{width:40px;text-align:right;flex:none;}
+.list-item{font-size:13px;line-height:1.7;padding:8px 0;border-bottom:1px solid #f0ebe5;white-space:pre-wrap;}
+.list-item small{color:var(--mid);}
+details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <a class="back-link" href="meeting.html">← 会議報告</a>
+  <div class="top-bar-title">📝 面談シート</div>
+  <div style="width:60px"></div>
+</div>
 
--- ① 面談前シート＋面談記録（スタッフ1人・1か月で1行）
-create table if not exists interview_sheets (
-  id uuid primary key default gen_random_uuid(),
-  month text not null,                 -- 例：2026-12
-  student_id uuid not null,
-  store text,                          -- その月の所属店舗（エルズ／soleil）
-  self_score int,                      -- ① 自己評価 1〜5
-  self_reason text,
-  good text,                           -- ② うまくいったこと
-  trouble text,                        -- ③ 困っていること
-  worry text,                          -- ④ 悩み
-  company_request text,                -- ⑤ 会社への要望
-  consult text,                        -- ⑥ 相談したいこと
-  workload int,                        -- ⑦ 負担感 1〜5
-  next_goal text,                      -- ⑧ 来月の目標
-  secret_note text,                    -- ⑨ 代表だけに伝えたいこと
-  submitted_at timestamptz,
-  updated_at timestamptz,
-  interviewer text,                    -- ここから面談する人が記入
-  interview_date date,
-  mgr_memo text,
-  mgr_issue text,
-  escalate boolean default false,
-  escalate_note text,
-  mgr_updated_at timestamptz,
-  created_at timestamptz default now(),
-  unique (month, student_id)
-);
+<div class="wrap" id="app-wrap" style="display:none">
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="mine" onclick="switchTab('mine')">✍️ 自分のシート</button>
+    <button class="tab-btn" data-tab="manage" onclick="switchTab('manage')" style="display:none">💬 面談</button>
+    <button class="tab-btn" data-tab="analysis" onclick="switchTab('analysis')" style="display:none">📊 分析</button>
+  </div>
 
--- ② 面談で決めたアクション
-create table if not exists interview_actions (
-  id uuid primary key default gen_random_uuid(),
-  student_id uuid not null,
-  month text not null,                 -- 決めた月
-  owner text,                          -- 担当（本人／店長／チーフ／代表／会社）
-  task text not null,
-  due_date date,
-  status text default '未着手',        -- 未着手／対応中／完了
-  created_at timestamptz default now(),
-  updated_at timestamptz
-);
+  <!-- ===== 自分のシート（全スタッフ） ===== -->
+  <div class="panel active" id="panel-mine">
+    <div class="filter-row">
+      <div class="month-nav">
+        <button class="month-nav-btn" onclick="shiftSel('mine-month',-1,loadMine)">◀</button>
+        <select class="sel" id="mine-month" onchange="loadMine()"></select>
+        <button class="month-nav-btn" onclick="shiftSel('mine-month',1,loadMine)">▶</button>
+      </div>
+      <span id="mine-state"></span>
+    </div>
+    <div class="card">
+      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:14px">面談の前に書いておくシートです。見られるのは、あなたとチーフ以上の人だけです。思っていることをそのまま書いてください。書けない項目は空欄で大丈夫です。</div>
+      <div id="mine-form"></div>
+      <div class="save-row">
+        <button class="btn btn-outline" onclick="saveMine(false)">下書き保存</button>
+        <button class="btn btn-dark" onclick="saveMine(true)">提出する</button>
+      </div>
+      <div class="status" id="mine-status"></div>
+    </div>
+    <div class="card" id="mine-actions-card" style="display:none">
+      <div class="card-title">あなたのアクション（面談で決めたこと）</div>
+      <div id="mine-actions"></div>
+    </div>
+  </div>
 
--- ③ 保存したAI分析
-create table if not exists interview_analyses (
-  id uuid primary key default gen_random_uuid(),
-  period_label text,
-  month_from text,
-  month_to text,
-  store text,                          -- all／エルズ／soleil
-  content text,
-  created_by text,
-  created_at timestamptz default now()
-);
+  <!-- ===== 面談（チーフ以上） ===== -->
+  <div class="panel" id="panel-manage">
+    <div class="filter-row">
+      <select class="sel" id="mg-store" onchange="loadManageList()">
+        <option value="all">全体</option>
+        <option value="エルズ">ailes</option>
+        <option value="soleil">soleil</option>
+      </select>
+      <div class="month-nav">
+        <button class="month-nav-btn" onclick="shiftSel('mg-month',-1,loadManageList)">◀</button>
+        <select class="sel" id="mg-month" onchange="loadManageList()"></select>
+        <button class="month-nav-btn" onclick="shiftSel('mg-month',1,loadManageList)">▶</button>
+      </div>
+    </div>
+    <div id="mg-summary" style="font-size:12.5px;color:var(--mid);margin-bottom:10px"></div>
+    <div id="mg-list"></div>
+    <div id="mg-detail" style="display:none"></div>
+  </div>
 
--- 画面から読み書きできるようにする（他のテーブルと同じ扱い）
-alter table interview_sheets enable row level security;
-alter table interview_actions enable row level security;
-alter table interview_analyses enable row level security;
-drop policy if exists "app_all" on interview_sheets;
-drop policy if exists "app_all" on interview_actions;
-drop policy if exists "app_all" on interview_analyses;
-create policy "app_all" on interview_sheets for all to anon, authenticated using (true) with check (true);
-create policy "app_all" on interview_actions for all to anon, authenticated using (true) with check (true);
-create policy "app_all" on interview_analyses for all to anon, authenticated using (true) with check (true);
+  <!-- ===== 分析（チーフ以上） ===== -->
+  <div class="panel" id="panel-analysis">
+    <div class="filter-row">
+      <select class="sel" id="an-store" onchange="loadAnalysis()">
+        <option value="all">全体</option>
+        <option value="エルズ">ailes</option>
+        <option value="soleil">soleil</option>
+      </select>
+      <select class="sel" id="an-range" onchange="loadAnalysis()">
+        <option value="1">この月だけ</option>
+        <option value="3">直近3か月</option>
+        <option value="6">直近6か月</option>
+      </select>
+      <div class="month-nav">
+        <button class="month-nav-btn" onclick="shiftSel('an-month',-1,loadAnalysis)">◀</button>
+        <select class="sel" id="an-month" onchange="loadAnalysis()"></select>
+        <button class="month-nav-btn" onclick="shiftSel('an-month',1,loadAnalysis)">▶</button>
+      </div>
+    </div>
+    <div class="kpi" id="an-kpi"></div>
+    <div class="grid2">
+      <div class="card"><div class="card-title">自己評価の平均（月ごと）</div><div id="an-trend-score"></div></div>
+      <div class="card"><div class="card-title">負担感の平均（月ごと・高いほどきつい）</div><div id="an-trend-load"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">🤖 AI分析</div>
+      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:10px">①「AI用にまとめてコピー」を押す → ② Claudeに貼り付けて送る → ③ 返ってきた分析を下の欄に貼り付けて保存。保存した分析はチーフ以上がいつでも見られます。</div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="an-anon" checked style="width:20px;height:20px"> 名前を伏せる（Aさん・Bさん…）</label>
+      <label id="an-secret-wrap" style="display:none;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" id="an-secret" style="width:20px;height:20px"> 「代表だけに伝えたいこと」も含める</label>
+      <div class="save-row" style="justify-content:flex-start"><button class="btn btn-gold" id="an-copy-btn" onclick="copyForAI()">AI用にまとめてコピー</button></div>
+      <div class="field" style="margin-top:14px"><label>AIの分析結果を貼り付け</label><textarea class="txt" id="an-result" style="min-height:140px"></textarea></div>
+      <div class="save-row"><button class="btn btn-dark" onclick="saveAnalysis()">分析結果を保存</button></div>
+      <div class="status" id="an-status"></div>
+      <div id="an-history" style="margin-top:10px"></div>
+    </div>
+    <div id="an-lists"></div>
+  </div>
+</div>
+<div class="locked" id="locked-view" style="display:none"></div>
 
--- 画面（API）からの読み書きを許可する（2026/10/30以降のSupabaseでは、新しい表に必ず必要）
-grant select, insert, update, delete on interview_sheets, interview_actions, interview_analyses to anon, authenticated, service_role;
-notify pgrst, 'reload schema';
+<script>
+{
+const SUPABASE_URL='https://nrweporylfaorlqektsk.supabase.co';
+const SUPABASE_ANON='sb_publishable_a3X1ltKqAaTv6CyxHIReug_xEPqqCSS';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON);
+
+/* 面談・分析を見られる役職（チーフ以上） */
+const MANAGE_ROLES=['代表','管理者','店長','チーフ'];
+/* 「代表だけに伝えたいこと」を見られる役職 */
+const SECRET_ROLES=['代表','管理者'];
+/* 面談担当者の候補 */
+const INTERVIEWER_ORDER=['代表','店長','チーフ'];
+/* シートの対象外（面談を受けない）役職 */
+const NOT_TARGET=['代表','管理者'];
+const POS_ORDER=['店長','マネージャー','チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント','レセプション'];
+const ACTION_STATUS=['未着手','対応中','完了'];
+const ACTION_OWNERS=['本人','店長','チーフ','代表','会社'];
+
+/* 面談前シートの項目（ここを書きかえると項目が変わる） */
+const QUESTIONS=[
+  {key:'self_score',type:'scale',label:'① 今月の自分の点数',cap:['1 全然だめ','5 とても良い']},
+  {key:'self_reason',type:'text',label:'　その点数にした理由'},
+  {key:'good',type:'text',label:'② 今月うまくいったこと',hint:'小さなことでOK'},
+  {key:'trouble',type:'text',label:'③ 仕事で困っていること・うまくいっていないこと'},
+  {key:'worry',type:'text',label:'④ 今いちばん悩んでいること',hint:'仕事・人間関係・働き方など、何でも'},
+  {key:'company_request',type:'text',label:'⑤ 会社・お店にこうしてほしいこと',hint:'制度・設備・ルール・教育・休み方など'},
+  {key:'consult',type:'text',label:'⑥ 店長や先輩に相談したいこと・手伝ってほしいこと'},
+  {key:'workload',type:'scale',label:'⑦ 今の仕事の負担感',cap:['1 余裕がある','5 かなりきつい']},
+  {key:'next_goal',type:'text',label:'⑧ 来月やりたいこと・目標'},
+  {key:'secret_note',type:'text',label:'⑨ 代表だけに伝えたいこと（任意）',hint:'ここは代表だけが読みます。店長・チーフには表示されません',secret:true}
+];
+const SHEET_TEXT_KEYS=QUESTIONS.map(function(q){return q.key;});
+
+let ME=null,students=[],assignHistory=[];
+let mgSheets=[],mgActions=[],mgMonth='',mgOpenId=null;
+let anData=null;
+
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function storeLabel(v){return v==='エルズ'?'ailes':v;}
+function canManage(){return !!ME&&MANAGE_ROLES.includes(ME.position);}
+function canSecret(){return !!ME&&SECRET_ROLES.includes(ME.position);}
+/* 今日の日付・今月（端末の日本時間。toISOStringはUTCになりズレるので使わない） */
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function thisMonth(){return todayStr().slice(0,7);}
+function addMonth(m,delta){const [y,mo]=m.split('-').map(Number);const d=new Date(y,mo-1+delta,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function monthLabel(m){const [y,mo]=m.split('-').map(Number);return y+'年'+mo+'月';}
+function storeOf(s,month){return valueAsOf(assignHistory,s.id,'store',month+'-01')||s.store;}
+function nameOf(id){const s=students.find(function(x){return x.id===id;});return s?s.name:'（退職者）';}
+function posIdx(p){const i=POS_ORDER.indexOf(p||'');return i===-1?999:i;}
+
+function fillMonthSel(id,val){
+  const el=document.getElementById(id);
+  const end=addMonth(thisMonth(),1);
+  let m='2026-12',list=[];
+  while(m<=end){list.push(m);m=addMonth(m,1);}
+  if(val&&!list.includes(val))list.push(val);
+  el.innerHTML=list.reverse().map(function(x){return '<option value="'+x+'">'+monthLabel(x)+'</option>';}).join('');
+  el.value=val||thisMonth();
+}
+function shiftSel(id,delta,fn){
+  const el=document.getElementById(id);
+  const next=addMonth(el.value,delta);
+  if(![...el.options].some(function(o){return o.value===next;}))return;
+  el.value=next;fn();
+}
+function switchTab(name){
+  document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.toggle('active',b.dataset.tab===name);});
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.toggle('active',p.id==='panel-'+name);});
+  if(name==='mine')loadMine();
+  if(name==='manage')loadManageList();
+  if(name==='analysis')loadAnalysis();
+}
+function flash(id,text){const el=document.getElementById(id);el.textContent=text;clearTimeout(el._t);el._t=setTimeout(function(){el.textContent='';},3000);}
+
+/* ===== シートの入力欄・表示 ===== */
+function sheetFormHtml(prefix,sheet,showSecret){
+  sheet=sheet||{};
+  return QUESTIONS.filter(function(q){return !q.secret||showSecret;}).map(function(q){
+    const id=prefix+'-'+q.key;
+    const head='<label for="'+id+'">'+esc(q.label)+'</label>'+(q.hint?'<div class="hint">'+esc(q.hint)+'</div>':'');
+    if(q.type==='scale'){
+      const v=Number(sheet[q.key]||0);
+      return '<div class="field"><label>'+esc(q.label)+'</label><div class="scale">'
+        +[1,2,3,4,5].map(function(n){return '<label><input type="radio" name="'+id+'" value="'+n+'"'+(v===n?' checked':'')+'><span>'+n+'</span></label>';}).join('')
+        +'</div><div class="scale-cap"><span>'+esc(q.cap[0])+'</span><span>'+esc(q.cap[1])+'</span></div></div>';
+    }
+    return '<div class="field'+(q.secret?' secret':'')+'">'+head+'<textarea class="txt" id="'+id+'">'+esc(sheet[q.key]||'')+'</textarea></div>';
+  }).join('');
+}
+function readSheetForm(prefix,showSecret){
+  const out={};
+  QUESTIONS.forEach(function(q){
+    if(q.secret&&!showSecret)return;
+    if(q.type==='scale'){
+      const c=document.querySelector('input[name="'+prefix+'-'+q.key+'"]:checked');
+      out[q.key]=c?Number(c.value):null;
+    } else {
+      const el=document.getElementById(prefix+'-'+q.key);
+      out[q.key]=el?el.value.trim():null;
+    }
+  });
+  return out;
+}
+function sheetReadHtml(sheet,showSecret){
+  return QUESTIONS.filter(function(q){return !q.secret||showSecret;}).map(function(q){
+    const v=sheet?sheet[q.key]:null;
+    const has=v!==null&&v!==undefined&&v!=='';
+    const txt=q.type==='scale'?(has?v+' / 5':'未回答'):(has?v:'（空欄）');
+    return '<div class="qa'+(q.secret?' secret':'')+'"><div class="qa-q">'+esc(q.label)+'</div><div class="qa-a'+(has?'':' empty')+'">'+esc(txt)+'</div></div>';
+  }).join('');
+}
+
+/* ===== 自分のシート ===== */
+let mineSheet=null;
+async function loadMine(){
+  const month=document.getElementById('mine-month').value;
+  const {data,error}=await sb.from('interview_sheets').select('*').eq('month',month).eq('student_id',ME.id).maybeSingle();
+  if(error){document.getElementById('mine-form').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
+  mineSheet=data||null;
+  /* 本人は自分の⑨を書けて、あとから読み返せる */
+  document.getElementById('mine-form').innerHTML=sheetFormHtml('mine',mineSheet,true);
+  const st=document.getElementById('mine-state');
+  st.innerHTML=mineSheet&&mineSheet.submitted_at?'<span class="chip chip-ok">提出済み</span>':(mineSheet?'<span class="chip chip-no">下書き</span>':'<span class="chip chip-no">未記入</span>');
+  const {data:acts}=await sb.from('interview_actions').select('*').eq('student_id',ME.id).neq('status','完了').order('due_date',{ascending:true});
+  const card=document.getElementById('mine-actions-card');
+  if(acts&&acts.length){
+    card.style.display='';
+    document.getElementById('mine-actions').innerHTML=acts.map(function(a){return actionReadHtml(a);}).join('');
+  } else card.style.display='none';
+}
+async function saveMine(submit){
+  const month=document.getElementById('mine-month').value;
+  const vals=readSheetForm('mine',true);
+  const payload=Object.assign({month:month,student_id:ME.id,store:storeOf(ME,month),updated_at:new Date().toISOString()},vals);
+  if(submit)payload.submitted_at=new Date().toISOString();
+  const {error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'});
+  if(error){flash('mine-status','保存できませんでした：'+error.message);return;}
+  flash('mine-status',submit?'提出しました':'下書きを保存しました');
+  loadMine();
+}
+
+/* ===== アクション ===== */
+function isOverdue(a){return a.status!=='完了'&&a.due_date&&a.due_date<todayStr();}
+function actionReadHtml(a){
+  return '<div class="act"><div class="act-head"><span>担当：'+esc(a.owner||'—')+'</span>'
+    +'<span class="'+(isOverdue(a)?'overdue':'')+'">期限：'+esc(a.due_date||'なし')+(isOverdue(a)?'（過ぎています）':'')+'</span>'
+    +'<span class="chip '+(a.status==='完了'?'chip-ok':(a.status==='対応中'?'chip-warn':'chip-no'))+'">'+esc(a.status)+'</span></div>'
+    +'<div class="act-task">'+esc(a.task)+'</div></div>';
+}
+function actionEditHtml(a){
+  return '<div class="act"><div class="act-head"><span>担当：'+esc(a.owner||'—')+'　'+esc(monthLabel(a.month))+'に決定</span>'
+    +'<span class="'+(isOverdue(a)?'overdue':'')+'">期限：'+esc(a.due_date||'なし')+'</span></div>'
+    +'<div class="act-task">'+esc(a.task)+'</div>'
+    +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
+    +'<select class="sel" onchange="setActionStatus(\''+a.id+'\',this.value)">'+ACTION_STATUS.map(function(s){return '<option'+(a.status===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select>'
+    +'<button class="btn btn-red btn-xs" onclick="delAction(\''+a.id+'\')">削除</button></div></div>';
+}
+async function setActionStatus(id,status){
+  const {error}=await sb.from('interview_actions').update({status:status,updated_at:new Date().toISOString()}).eq('id',id);
+  if(error){alert('保存できませんでした：'+error.message);return;}
+  const a=mgActions.find(function(x){return x.id===id;});if(a)a.status=status;
+  if(mgOpenId)openDetail(mgOpenId);
+}
+async function delAction(id){
+  if(!confirm('このアクションを削除しますか？'))return;
+  const {error}=await sb.from('interview_actions').delete().eq('id',id);
+  if(error){alert('削除できませんでした：'+error.message);return;}
+  mgActions=mgActions.filter(function(x){return x.id!==id;});
+  if(mgOpenId)openDetail(mgOpenId);
+}
+async function addAction(sid){
+  const task=document.getElementById('na-task').value.trim();
+  if(!task){alert('アクションの内容を入れてください');return;}
+  const row={student_id:sid,month:mgMonth,owner:document.getElementById('na-owner').value,task:task,due_date:document.getElementById('na-due').value||null,status:'未着手'};
+  const {data,error}=await sb.from('interview_actions').insert(row).select().single();
+  if(error){alert('保存できませんでした：'+error.message);return;}
+  mgActions.push(data);
+  openDetail(sid);
+}
+
+/* ===== 面談（チーフ以上） ===== */
+function targetStaff(month,store){
+  return students.filter(function(s){
+    if(NOT_TARGET.includes(s.position))return false;
+    const st=storeOf(s,month);
+    if(!st||st==='未配属')return false;
+    return store==='all'||st===store;
+  }).sort(function(a,b){return posIdx(a.position)-posIdx(b.position);});
+}
+async function loadManageList(){
+  mgMonth=document.getElementById('mg-month').value;
+  const store=document.getElementById('mg-store').value;
+  document.getElementById('mg-detail').style.display='none';
+  document.getElementById('mg-list').style.display='';
+  document.getElementById('mg-summary').style.display='';
+  mgOpenId=null;
+  const [r1,r2]=await Promise.all([
+    sb.from('interview_sheets').select('*').eq('month',mgMonth),
+    sb.from('interview_actions').select('*').order('due_date',{ascending:true})
+  ]);
+  if(r1.error){document.getElementById('mg-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(r1.error.message)+'</div>';return;}
+  mgSheets=r1.data||[];mgActions=r2.data||[];
+  const list=targetStaff(mgMonth,store);
+  let sub=0,done=0;
+  document.getElementById('mg-list').innerHTML=list.length?list.map(function(s){
+    const sh=mgSheets.find(function(x){return x.student_id===s.id;});
+    const submitted=sh&&sh.submitted_at,met=sh&&sh.interview_date;
+    if(submitted)sub++;if(met)done++;
+    const open=mgActions.filter(function(a){return a.student_id===s.id&&a.status!=='完了';});
+    const over=open.filter(isOverdue).length;
+    return '<div class="staff-row" onclick="openDetail(\''+s.id+'\')"><div><b>'+esc(s.name)+'</b><span class="pos">'+esc(s.position||'')+'・'+esc(storeLabel(storeOf(s,mgMonth)))+'</span></div><div>'
+      +(submitted?'<span class="chip chip-ok">シート提出</span>':'<span class="chip chip-no">シート未提出</span>')
+      +(met?'<span class="chip chip-ok">面談済み</span>':'<span class="chip chip-no">面談まだ</span>')
+      +(sh&&sh.escalate?'<span class="chip chip-warn">代表へ</span>':'')
+      +(over?'<span class="chip chip-warn">期限切れ'+over+'</span>':'')
+      +'</div></div>';
+  }).join(''):'<div class="empty-msg">対象スタッフがいません</div>';
+  document.getElementById('mg-summary').textContent=list.length?monthLabel(mgMonth)+'　シート提出 '+sub+' / '+list.length+'人　面談済み '+done+' / '+list.length+'人':'';
+}
+function openDetail(sid){
+  /* アクションを追加・変更して描き直すとき、保存前に書いていた面談記録が消えないよう残しておく */
+  const keepIds=['mg-interviewer','mg-date','mg-memo','mg-issue','mg-escalate-note','na-owner','na-due'];
+  const kept={};
+  if(mgOpenId===sid&&document.getElementById('mg-detail').style.display!=='none'){
+    keepIds.forEach(function(id){const el=document.getElementById(id);if(el)kept[id]=el.value;});
+    const ec=document.getElementById('mg-escalate');if(ec)kept.esc=ec.checked;
+  }
+  mgOpenId=sid;
+  const s=students.find(function(x){return x.id===sid;})||{};
+  const sh=mgSheets.find(function(x){return x.student_id===sid;})||null;
+  const acts=mgActions.filter(function(a){return a.student_id===sid;});
+  const thisActs=acts.filter(function(a){return a.month===mgMonth;});
+  const carried=acts.filter(function(a){return a.month<mgMonth&&a.status!=='完了';});
+  const ivOpts=students.filter(function(x){return INTERVIEWER_ORDER.includes(x.position);})
+    .sort(function(a,b){return INTERVIEWER_ORDER.indexOf(a.position)-INTERVIEWER_ORDER.indexOf(b.position);})
+    .map(function(x){return '<option value="'+esc(x.name)+'"'+(sh&&sh.interviewer===x.name?' selected':'')+'>'+esc(x.name)+'（'+esc(x.position)+'）</option>';}).join('');
+  const html='<div class="save-row" style="justify-content:flex-start;margin-bottom:10px"><button class="btn btn-outline btn-sm" onclick="loadManageList()">← 一覧にもどる</button></div>'
+    +'<div class="card"><div class="card-title">'+esc(s.name)+'（'+esc(s.position||'')+'）'+esc(monthLabel(mgMonth))+'の面談前シート</div>'
+    +(sh&&(sh.submitted_at||sh.updated_at)?sheetReadHtml(sh,canSecret()):'<div class="empty-msg">まだ記入されていません</div>')+'</div>'
+    +(carried.length?'<div class="card"><div class="card-title">前回までのアクション（未完了）</div>'+carried.map(actionEditHtml).join('')+'</div>':'')
+    +'<div class="card"><div class="card-title">面談記録（面談する人が記入）</div>'
+    +'<div class="grid2"><div class="field"><label>面談担当者</label><select class="sel" id="mg-interviewer" style="width:100%"><option value="">選ぶ</option>'+ivOpts+'</select></div>'
+    +'<div class="field"><label>面談日</label><input type="date" class="inp" id="mg-date" value="'+esc(sh&&sh.interview_date||'')+'"></div></div>'
+    +'<div class="field"><label>面談で話したこと</label><div class="hint">シートの内容への返事や、本人が話したこと</div><textarea class="txt" id="mg-memo">'+esc(sh&&sh.mgr_memo||'')+'</textarea></div>'
+    +'<div class="field"><label>面談した人から見た本人の課題</label><textarea class="txt" id="mg-issue">'+esc(sh&&sh.mgr_issue||'')+'</textarea></div>'
+    +'<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mg-escalate" style="width:20px;height:20px"'+(sh&&sh.escalate?' checked':'')+'> 代表に上げる（会社として対応が必要）</label>'
+    +'<textarea class="txt" id="mg-escalate-note" placeholder="何を代表に判断・対応してほしいか">'+esc(sh&&sh.escalate_note||'')+'</textarea></div>'
+    +'<div class="save-row"><button class="btn btn-dark" onclick="saveManage(\''+sid+'\')">面談記録を保存</button></div><div class="status" id="mg-status"></div></div>'
+    +'<div class="card"><div class="card-title">今回決めたアクション</div>'
+    +(thisActs.length?thisActs.map(actionEditHtml).join(''):'<div class="empty-msg" style="padding:10px">まだありません</div>')
+    +'<div class="grid2" style="margin-top:10px"><div class="field"><label>担当</label><select class="sel" id="na-owner" style="width:100%">'+ACTION_OWNERS.map(function(o){return '<option>'+o+'</option>';}).join('')+'</select></div>'
+    +'<div class="field"><label>期限</label><input type="date" class="inp" id="na-due"></div></div>'
+    +'<div class="field"><label>何をするか</label><textarea class="txt" id="na-task" placeholder="例：カラーの練習を週2回、閉店後に30分。店長がチェック"></textarea></div>'
+    +'<div class="save-row"><button class="btn btn-gold" onclick="addAction(\''+sid+'\')">アクションを追加</button></div></div>';
+  const d=document.getElementById('mg-detail');
+  const restoring=Object.keys(kept).length>0;
+  d.innerHTML=html;d.style.display='';
+  document.getElementById('mg-list').style.display='none';
+  document.getElementById('mg-summary').style.display='none';
+  if(restoring){
+    keepIds.forEach(function(id){const el=document.getElementById(id);if(el&&kept[id]!==undefined)el.value=kept[id];});
+    document.getElementById('mg-escalate').checked=!!kept.esc;
+  } else window.scrollTo(0,0);
+}
+async function saveManage(sid){
+  const s=students.find(function(x){return x.id===sid;})||{};
+  const payload={month:mgMonth,student_id:sid,store:storeOf(s,mgMonth),
+    interviewer:document.getElementById('mg-interviewer').value||null,
+    interview_date:document.getElementById('mg-date').value||null,
+    mgr_memo:document.getElementById('mg-memo').value.trim(),
+    mgr_issue:document.getElementById('mg-issue').value.trim(),
+    escalate:document.getElementById('mg-escalate').checked,
+    escalate_note:document.getElementById('mg-escalate-note').value.trim(),
+    mgr_updated_at:new Date().toISOString()};
+  const {data,error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'}).select().single();
+  if(error){flash('mg-status','保存できませんでした：'+error.message);return;}
+  mgSheets=mgSheets.filter(function(x){return x.student_id!==sid;});mgSheets.push(data);
+  flash('mg-status','保存しました');
+}
+
+/* ===== 分析 ===== */
+async function loadAnalysis(){
+  const to=document.getElementById('an-month').value;
+  const n=Number(document.getElementById('an-range').value);
+  const from=addMonth(to,-(n-1));
+  const store=document.getElementById('an-store').value;
+  const trendFrom=addMonth(to,-5);
+  const [r1,r2,r3]=await Promise.all([
+    sb.from('interview_sheets').select('*').gte('month',trendFrom<from?trendFrom:from).lte('month',to),
+    sb.from('interview_actions').select('*'),
+    sb.from('interview_analyses').select('*').order('created_at',{ascending:false}).limit(20)
+  ]);
+  if(r1.error){document.getElementById('an-lists').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(r1.error.message)+'</div>';return;}
+  const inStore=function(r){return store==='all'||r.store===store;};
+  const all=(r1.data||[]).filter(inStore);
+  const period=all.filter(function(r){return r.month>=from&&r.month<=to;});
+  const acts=(r2.data||[]).filter(function(a){
+    const s=students.find(function(x){return x.id===a.student_id;});
+    return store==='all'||(s&&storeOf(s,a.month)===store);
+  });
+  anData={from:from,to:to,store:store,rows:period,acts:acts};
+
+  /* 数字 */
+  let targets=0;
+  for(let m=from;m<=to;m=addMonth(m,1))targets+=targetStaff(m,store).length;
+  const sub=period.filter(function(r){return r.submitted_at;}).length;
+  const met=period.filter(function(r){return r.interview_date;}).length;
+  const avg=function(rows,k){const v=rows.map(function(r){return Number(r[k]);}).filter(function(x){return x>0;});return v.length?(v.reduce(function(a,b){return a+b;},0)/v.length):null;};
+  const openActs=acts.filter(function(a){return a.status!=='完了';});
+  const over=openActs.filter(isOverdue).length;
+  const sc=avg(period,'self_score'),ld=avg(period,'workload');
+  document.getElementById('an-kpi').innerHTML=
+    '<div><small>シート提出</small><b>'+sub+'</b><span>対象 '+targets+'人分中</span></div>'
+    +'<div><small>面談実施</small><b>'+met+'</b><span>対象 '+targets+'人分中</span></div>'
+    +'<div><small>自己評価の平均</small><b>'+(sc==null?'—':sc.toFixed(1))+'</b><span>5点満点</span></div>'
+    +'<div><small>負担感の平均</small><b>'+(ld==null?'—':ld.toFixed(1))+'</b><span>5がいちばんきつい</span></div>'
+    +'<div><small>未完了のアクション</small><b>'+openActs.length+'</b><span>うち期限切れ '+over+'</span></div>';
+
+  /* 月ごとの推移 */
+  const trend=function(k){
+    let h='';
+    for(let m=trendFrom;m<=to;m=addMonth(m,1)){
+      const v=avg(all.filter(function(r){return r.month===m;}),k);
+      h+='<div class="bar-row"><span class="lb">'+Number(m.slice(5))+'月</span><span class="bar"><i style="width:'+(v?v/5*100:0)+'%"></i></span><span class="v">'+(v==null?'—':v.toFixed(1))+'</span></div>';
+    }
+    return h;
+  };
+  document.getElementById('an-trend-score').innerHTML=trend('self_score');
+  document.getElementById('an-trend-load').innerHTML=trend('workload');
+
+  /* 内容の一覧 */
+  const block=function(title,key,extra){
+    const items=period.filter(function(r){return r[key];});
+    return '<div class="card"><details'+(extra?' open':'')+'><summary>'+esc(title)+'（'+items.length+'件）</summary>'
+      +(items.length?items.map(function(r){return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・'+Number(r.month.slice(5))+'月</small>\n'+esc(r[key])+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+      +'</details></div>';
+  };
+  const escal=period.filter(function(r){return r.escalate;});
+  document.getElementById('an-lists').innerHTML=
+    '<div class="card"><details open><summary>代表に上げる事項（'+escal.length+'件）</summary>'
+    +(escal.length?escal.map(function(r){return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・担当 '+esc(r.interviewer||'—')+'</small>\n'+esc(r.escalate_note||'（内容なし）')+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+    +'</details></div>'
+    +'<div class="card"><details open><summary>未完了のアクション（'+openActs.length+'件）</summary>'
+    +(openActs.length?openActs.map(function(a){return '<div class="list-item"><small>'+esc(nameOf(a.student_id))+'・担当 '+esc(a.owner)+'・<span class="'+(isOverdue(a)?'overdue':'')+'">期限 '+esc(a.due_date||'なし')+'</span>・'+esc(a.status)+'</small>\n'+esc(a.task)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+    +'</details></div>'
+    +block('会社・お店にこうしてほしいこと','company_request',true)
+    +block('今いちばん悩んでいること','worry',true)
+    +block('仕事で困っていること','trouble')
+    +block('相談したいこと・手伝ってほしいこと','consult')
+    +block('面談した人から見た課題','mgr_issue')
+    +block('今月うまくいったこと','good');
+
+  /* 保存済みの分析 */
+  const hist=(r3.data||[]);
+  document.getElementById('an-history').innerHTML=hist.length?'<div class="card-title" style="margin-top:10px">保存した分析</div>'+hist.map(function(h){
+    return '<details><summary>'+esc(h.period_label)+'・'+esc(h.store==='all'?'全体':storeLabel(h.store))+'（'+esc(String(h.created_at||'').slice(0,10))+' '+esc(h.created_by||'')+'）</summary><div class="list-item">'+esc(h.content)+'</div></details>';
+  }).join(''):'';
+}
+function periodLabel(){return anData.from===anData.to?monthLabel(anData.to):monthLabel(anData.from)+'〜'+monthLabel(anData.to);}
+function buildAIText(){
+  const anon=document.getElementById('an-anon').checked;
+  const withSecret=canSecret()&&document.getElementById('an-secret').checked;
+  const alias={};let n=0;
+  const label=function(id){
+    if(!anon)return nameOf(id);
+    if(!alias[id]){alias[id]=(n<26?String.fromCharCode(65+n):'S'+(n+1))+'さん';n++;}
+    return alias[id];
+  };
+  const storeName=anData.store==='all'?'ailes・soleilの全体':storeLabel(anData.store);
+  let t='あなたは美容室グループ（ailes group。店舗はailesとsoleilの2店）の組織づくりを支援するコンサルタントです。\n'
+    +'以下は'+periodLabel()+'の'+storeName+'のスタッフの「面談前シート」（本人が記入）と「面談記録」（店長・チーフ・代表が記入）、アクションの進み具合です。\n'
+    +'点数はどちらも5段階です。自己評価は5がいちばん良く、負担感は5がいちばんきついです。\n\n'
+    +'次の順番で、経営者がすぐ動ける形で分析してください。\n'
+    +'1. まず取り掛かるべきこと（優先順に3つ。理由と、誰が・何を・いつまでにやるか）\n'
+    +'2. 店舗ごとの課題（ailes／soleilそれぞれ）\n'
+    +'3. 会社全体の課題\n'
+    +'4. 悩み・要望から見える根本の問題（複数の人に共通すること、制度や仕組みに原因がありそうなこと）\n'
+    +'5. 個別にフォローが必要な人と、その理由・声かけの例\n'
+    +'6. アクションの進み具合から見える問題（期限切れ・放置されているもの）\n'
+    +'データから言えることと推測は分けて書き、書かれていないことは断定しないでください。\n\n=== データ ===\n';
+  const rows=anData.rows.slice().sort(function(a,b){return a.store<b.store?-1:a.store>b.store?1:(a.month<b.month?-1:1);});
+  rows.forEach(function(r){
+    const s=students.find(function(x){return x.id===r.student_id;})||{};
+    t+='\n【'+label(r.student_id)+'／'+(s.position||'')+'／'+storeLabel(r.store)+'／'+monthLabel(r.month)+'】\n';
+    QUESTIONS.forEach(function(q){
+      if(q.secret&&!withSecret)return;
+      const v=r[q.key];
+      if(v===null||v===undefined||v==='')return;
+      t+=q.label.replace(/^[　\s]+/,'')+'：'+v+'\n';
+    });
+    if(r.mgr_memo)t+='［面談で話したこと］'+r.mgr_memo+'\n';
+    if(r.mgr_issue)t+='［面談した人から見た課題］'+r.mgr_issue+'\n';
+    if(r.escalate)t+='［代表に上げる事項］'+(r.escalate_note||'')+'\n';
+  });
+  const acts=anData.acts.filter(function(a){return a.month<=anData.to&&(a.month>=anData.from||a.status!=='完了');});
+  if(acts.length){
+    t+='\n=== アクション ===\n';
+    acts.forEach(function(a){t+='・'+label(a.student_id)+'／担当 '+a.owner+'／期限 '+(a.due_date||'なし')+(isOverdue(a)?'（期限切れ）':'')+'／'+a.status+'：'+a.task+'\n';});
+  }
+  if(!rows.length)t+='\n（この期間のシート・面談記録はありません）\n';
+  return t;
+}
+async function copyForAI(){
+  const btn=document.getElementById('an-copy-btn');
+  if(!anData)return;
+  try{
+    await navigator.clipboard.writeText(buildAIText());
+    btn.textContent='コピーしました。Claudeに貼り付けてください';
+  }catch(e){btn.textContent='コピーできませんでした。もう一度押してください';}
+  setTimeout(function(){btn.textContent='AI用にまとめてコピー';},3000);
+}
+async function saveAnalysis(){
+  const content=document.getElementById('an-result').value.trim();
+  if(!content){flash('an-status','分析結果を貼り付けてください');return;}
+  const {error}=await sb.from('interview_analyses').insert({period_label:periodLabel(),month_from:anData.from,month_to:anData.to,store:anData.store,content:content,created_by:ME.name||''});
+  if(error){flash('an-status','保存できませんでした：'+error.message);return;}
+  document.getElementById('an-result').value='';
+  flash('an-status','保存しました');
+  loadAnalysis();
+}
+
+/* ボタンから呼ぶ関数 */
+Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,addAction,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis});
+
+/* ===== 起動 ===== */
+(async function(){
+  const loginId=localStorage.getItem('logged_in_id');
+  const lock=function(msg){const l=document.getElementById('locked-view');l.style.display='block';l.textContent=msg;};
+  if(!loginId){lock('ログインが必要です');return;}
+  const {data:sData}=await sb.from('students').select('*').order('created_at');
+  students=(sData||[]).filter(function(s){return s.is_active!==false;});
+  assignHistory=await loadAssignmentHistory(sb);
+  ME=(sData||[]).find(function(s){return s.id===loginId;})||null;
+  if(!ME){lock('ログインが必要です');return;}
+  document.getElementById('app-wrap').style.display='block';
+  fillMonthSel('mine-month');fillMonthSel('mg-month');fillMonthSel('an-month');
+  if(canManage()){
+    document.querySelectorAll('.tab-btn[data-tab="manage"],.tab-btn[data-tab="analysis"]').forEach(function(b){b.style.display='';});
+    if(canSecret())document.getElementById('an-secret-wrap').style.display='flex';
+  }
+  /* 代表・管理者は面談を受けないので、最初から面談タブを開く */
+  if(NOT_TARGET.includes(ME.position)){
+    document.querySelector('.tab-btn[data-tab="mine"]').style.display='none';
+    switchTab('manage');
+  } else loadMine();
+})();
+}
+</script>
+</body>
+</html>
