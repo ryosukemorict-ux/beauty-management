@@ -276,6 +276,14 @@ function storeAt(s,year,m){
   const v=valueAsOf(assignHistory,s.id,'store',year+'-'+String(m).padStart(2,'0')+'-01');
   return v||s.store;
 }
+/* スタッフ別 目標割合（%）。数値管理の「🎯 目標割合」で設定。設定がなければ100 */
+function targetPctAt(s,year,m){
+  const v=valueAsOf(assignHistory,s.id,'target_pct',year+'-'+String(m).padStart(2,'0')+'-01');
+  const n=Number(v);
+  return (v===null||v===undefined||v===''||isNaN(n))?100:n;
+}
+/* 目標割合を掛ける評価項目（個人の売上・客数）。遅刻・店舗全体・手入力などには掛けない */
+const PCT_SOURCES=['total_sales','meimei_sales','meimei_free40','tanden','meimei_clients'];
 /* 四半期の所属店舗＝その期でまだ来ていない月を除いた最後の月の店舗 */
 function quarterStore(s,year,months){
   let m=months[0];
@@ -552,7 +560,7 @@ async function computeStoreMonth(storeJP,monthStr){
   staffList.forEach(function(s){
     const isRyoten=s.store==='両店';
     const pct=isRyoten?((storeJP==='エルズ'?(alloc.ailes_pct||50):(alloc.soleil_pct||50))/100):1;
-    target+=Math.round((roleMap[s.position]||0)*pct);
+    target+=Math.round((roleMap[s.position]||0)*pct*targetPctAt(s,y,mo)/100);
     let row;
     if(isRyoten)row=salesRows.find(function(r){return r.student_id===s.id&&r.store===shortCode;});
     else row=salesRows.find(function(r){return r.student_id===s.id&&!r.store;});
@@ -778,6 +786,8 @@ async function evalCriterion(c,st,year,months,ctx){
   for(const m of months){
     if(isFutureMonth(year,m)){cols.push(monthColHtml(m,'','',false,true));continue;}
     let tgt=(src==='store_sales')?null:base,val=0;
+    /* 時短などで目標割合が設定されている人は、個人の売上・客数の目標をその割合に下げる */
+    if(tgt!=null&&PCT_SOURCES.includes(src))tgt=Math.round(tgt*targetPctAt(st,year,m)/100);
     if(src==='store_sales'||src==='store_clients'){
       const d=await getStoreMonth(storeAt(st,year,m),year,m);
       if(!d.hasData){cols.push(monthColHtml(m,'未入力','',false,true,'未入力'));continue;}
