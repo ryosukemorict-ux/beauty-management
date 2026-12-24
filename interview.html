@@ -87,6 +87,29 @@ input[type="date"].inp{-webkit-appearance:none;appearance:none;display:block;min
 .bar-row .v{width:40px;text-align:right;flex:none;}
 .list-item{font-size:13px;line-height:1.7;padding:8px 0;border-bottom:1px solid #f0ebe5;white-space:pre-wrap;}
 .list-item small{color:var(--mid);}
+/* 人事評価の達成状況（月ごとの箱は evaluation.html と同じ見た目） */
+.ev-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.ev-total{font-size:13px;color:var(--mid);}
+.ev-total b{font-size:26px;color:var(--dark);margin:0 2px 0 6px;}
+.ev-item{border-top:1px solid #f0ebe5;padding:10px 0;}
+.ev-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;}
+.ev-name{font-size:13.5px;font-weight:700;}
+.ev-rate{font-size:18px;font-weight:700;white-space:nowrap;}
+.ev-nums{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mid);margin-top:4px;}
+.ev-bar{background:#f5f0eb;border-radius:6px;height:10px;overflow:hidden;margin-top:6px;}
+.ev-bar i{display:block;height:100%;background:var(--gold);}
+.ev-bar i.full{background:var(--green);}
+.ev-item details summary{font-size:12px;font-weight:400;color:var(--mid);padding:6px 0 4px;}
+.month-cols{display:grid;grid-template-columns:repeat(3,1fr) 1.5fr;gap:6px;}
+.month-col{background:#fdfaf6;border:1px solid var(--gold-light);border-radius:6px;padding:4px 3px;text-align:center;min-width:0;}
+.month-col.hit{background:var(--gold-light);}
+.month-col-label{font-size:10px;color:var(--mid);}
+.month-col-target{font-size:10.5px;color:var(--mid);}
+.month-col-result{font-size:11.5px;font-weight:700;color:var(--dark);}
+.total-col{background:var(--dark);border-radius:6px;padding:4px 3px;text-align:center;min-width:0;color:white;}
+.total-col-label{font-size:10px;color:var(--soft);}
+.total-col-nums{font-size:10px;color:var(--gold-light);}
+.total-col-rate{font-size:12px;font-weight:700;color:var(--gold-light);}
 details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
 </style>
 </head>
@@ -115,6 +138,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
       </div>
       <span id="mine-state"></span>
     </div>
+    <div class="card" id="mine-eval" style="display:none"></div>
     <div class="card">
       <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:14px">面談の前に書いておくシートです。<span id="mine-viewers">見られるのは、あなたと代表・管理者、同じ店舗の上の役職の人だけです。</span>思っていることをそのまま書いてください。書けない項目は空欄で大丈夫です。</div>
       <div id="mine-form"></div>
@@ -169,10 +193,6 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
       </div>
     </div>
     <div class="kpi" id="an-kpi"></div>
-    <div class="grid2">
-      <div class="card"><div class="card-title">自己評価の平均（月ごと）</div><div id="an-trend-score"></div></div>
-      <div class="card"><div class="card-title">負担感の平均（月ごと・高いほどきつい）</div><div id="an-trend-load"></div></div>
-    </div>
     <div class="card">
       <div class="card-title">🤖 AI分析</div>
       <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:10px">①「AI用にまとめてコピー」を押す → ② Claudeに貼り付けて送る → ③ 返ってきた分析を下の欄に貼り付けて保存。保存した分析を見られるのは、保存した本人と代表・管理者だけです。</div>
@@ -189,7 +209,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
 
   <!-- ===== 面談シート編集（チーフ以上） ===== -->
   <div class="panel" id="panel-edit">
-    <div class="card" style="font-size:12.5px;color:var(--mid);line-height:1.8">スタッフが面談前に書くシートの質問を直せます。<b>ailes・soleil共通で、全員のシートが変わります。</b><br>保存すると、まだ提出していないシートから新しい質問になります。提出済みのシートは、当時の質問のまま残ります。</div>
+    <div class="card" style="font-size:12.5px;color:var(--mid);line-height:1.8">スタッフが面談前に書くシートの質問を直せます。<b>ailes・soleil共通で、全員のシートが変わります。</b><br>保存すると、まだ提出していないシートから新しい質問になります。提出済みのシートは、当時の質問のまま残ります。<br>人事評価の項目と達成率は、シートの上に自動で出るので、質問に入れなくて大丈夫です。</div>
     <div id="ed-list"></div>
     <div class="save-row" id="ed-add" style="justify-content:flex-start;margin-bottom:14px">
       <button class="btn btn-outline btn-sm" onclick="edAdd('text')">＋ 文章で答える質問</button>
@@ -229,8 +249,8 @@ const INTERVIEWER_ORDER=['代表','店長','チーフ'];
 const NOT_TARGET=['代表','管理者'];
 const POS_ORDER=['店長','マネージャー','チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント','レセプション'];
 
-/* 面談前シートの最初の質問。画面の「面談シート編集」で直すと、interview_forms の新しい行が優先される */
-const DEFAULT_QUESTIONS=[
+/* 12/24の途中までの質問。質問の記録がない古いシートを読むときに使う */
+const LEGACY_QUESTIONS=[
   {key:'self_score',type:'scale',label:'今月の自分の点数',cap:['1 全然だめ','5 とても良い']},
   {key:'self_reason',type:'text',label:'その点数にした理由'},
   {key:'good',type:'text',label:'今月うまくいったこと',hint:'小さなことでOK'},
@@ -242,12 +262,18 @@ const DEFAULT_QUESTIONS=[
   {key:'next_goal',type:'text',label:'来月やりたいこと・目標'},
   {key:'secret_note',type:'text',label:'代表だけに伝えたいこと（任意）',hint:'ここは代表と管理者だけが読みます。店長・チーフには表示されません'}
 ];
+/* 面談前シートの最初の質問。画面の「面談シート編集」で直すと、interview_forms の新しい行が優先される */
+const TORIKUMI={key:'xtorikumi',type:'text',label:'今月取り組んだこと・新しく取り組んだこと',hint:'練習・接客・お店のことなど、何でも'};
+/* 自己評価の点数と負担感は聞かない（達成度は人事評価の数字で見る） */
+const RETIRED_KEYS=['self_score','self_reason','workload'];
+const DEFAULT_QUESTIONS=[TORIKUMI].concat(LEGACY_QUESTIONS.filter(function(q){return !RETIRED_KEYS.includes(q.key);}));
+const FORM_REV=2;   /* この番号がない版は、上の入れ替えより前に保存されたもの */
 /* 代表と管理者だけが読む質問。質問をどう直しても、この項目だけは必ず残り、必ず店長・チーフから隠れる */
 const SECRET_KEY='secret_note';
 const MAX_QUESTIONS=20;
 /* 最初からある質問の答えは interview_sheets の専用の列、追加した質問の答えは extra 列に入る */
 const BUILTIN_TYPES={};
-DEFAULT_QUESTIONS.forEach(function(q){BUILTIN_TYPES[q.key]=q.type;});
+LEGACY_QUESTIONS.forEach(function(q){BUILTIN_TYPES[q.key]=q.type;});
 
 let ME=null,students=[],assignHistory=[];
 let mgSheets=[],mgActions=[],mgMonth='',mgOpenId=null;
@@ -273,7 +299,7 @@ function normalizeQuestions(list){
     if(type==='scale')n.cap=[0,1].map(function(i){return String(Array.isArray(q.cap)&&q.cap[i]||'').trim();});
     if(q.key===SECRET_KEY)secret=n;else out.push(n);
   });
-  secret=secret||Object.assign({},DEFAULT_QUESTIONS.find(function(q){return q.key===SECRET_KEY;}));
+  secret=secret||Object.assign({},LEGACY_QUESTIONS.find(function(q){return q.key===SECRET_KEY;}));
   secret.secret=true;
   out.push(secret);
   /* 番号は並び順から自動でつける。「理由」は点数のすぐ下にあるときだけ番号なし */
@@ -288,32 +314,38 @@ function normalizeQuestions(list){
 /* 保存用（画面で付け足した番号などは入れない） */
 function packQuestions(list){
   return list.map(function(q){
-    const o={key:q.key,type:q.type,label:cleanLabel(q.label),hint:String(q.hint||'').trim()};
+    const o={rev:FORM_REV,key:q.key,type:q.type,label:cleanLabel(q.label),hint:String(q.hint||'').trim()};
     if(q.type==='scale')o.cap=q.cap.map(function(c){return c.trim();});
     return o;
   });
 }
 function fullLabel(q){return q.no+q.label;}
+/* 入れ替え前に「面談シート編集」で保存されていた質問は、直した内容を残したまま、点数と負担感だけを入れ替える */
+function upgradeForm(list){
+  if(!Array.isArray(list)||list.some(function(q){return q&&q.rev>=FORM_REV;}))return list;
+  const rest=list.filter(function(q){return q&&!RETIRED_KEYS.includes(q.key);});
+  return rest.some(function(q){return /取り?組/.test(q.label||'');})?rest:[TORIKUMI].concat(rest);
+}
 async function loadForm(){
   const {data,error}=await sb.from('interview_forms').select('*').order('created_at',{ascending:false}).limit(30);
   if(error)return error;
   formVersions=data||[];
-  QUESTIONS=normalizeQuestions(formVersions.length?formVersions[0].questions:DEFAULT_QUESTIONS);
+  QUESTIONS=normalizeQuestions(formVersions.length?upgradeForm(formVersions[0].questions):DEFAULT_QUESTIONS);
   return null;
 }
 /* そのシートを書いたときの質問（記録がない古いシートは、最初の質問で書かれている） */
-function questionsOf(sheet){return normalizeQuestions(sheet&&sheet.questions||DEFAULT_QUESTIONS);}
+function questionsOf(sheet){return normalizeQuestions(sheet&&sheet.questions||LEGACY_QUESTIONS);}
 function answerOf(sheet,q){
   if(!sheet)return null;
   const v=isBuiltin(q.key)?sheet[q.key]:(sheet.extra||{})[q.key];
   return v===undefined||v===''?null:v;
 }
-/* 本人の入力欄に出す質問。提出済みは当時のまま、未提出は最新。外された質問でも、書いた答えがあれば残す */
+/* 本人の入力欄に出す質問。提出済みは当時のまま、未提出は最新。外された質問でも、書いた文章があれば残す */
 function questionsForInput(sheet){
   if(!sheet||!sheet.updated_at)return QUESTIONS;
   const old=questionsOf(sheet);
   if(sheet.submitted_at)return old;
-  const left=old.filter(function(q){return answerOf(sheet,q)!==null&&!QUESTIONS.some(function(x){return x.key===q.key;});});
+  const left=old.filter(function(q){return q.type!=='scale'&&answerOf(sheet,q)!==null&&!QUESTIONS.some(function(x){return x.key===q.key;});});
   return left.length?normalizeQuestions(QUESTIONS.concat(left)):QUESTIONS;
 }
 
@@ -417,10 +449,404 @@ function sheetReadHtml(sheet,showSecret){
   }).join('');
 }
 
+/* ===== 人事評価の達成状況 =====
+   EvalCalc の中は evaluation.html の計算をそのまま写したもの。人事評価の計算を直すときは、ここも同じように直すこと。
+   違うのは、読み込みに失敗したとき0点と表示しないよう must() で止めることだけ */
+const EvalCalc=(function(){
+let allCriteria=[];
+function canSeeAll(){return false;}   /* 部下ひとりひとりの点数は、この画面には出さない */
+async function must(q){const res=await q;if(res.error)throw new Error(res.error.message);return res;}
+const QUARTER_MONTHS={1:[1,2,3],2:[4,5,6],3:[7,8,9],4:[10,11,12]};
+const EVAL_TARGET_ROLES=['店長','チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント','レセプション'];
+const SUB_ROLES=['チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント'];
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function storeShortCode(storeJP){return storeJP==='エルズ'?'ailes':'soleil';}
+function fmtNum(n){return Number(n||0).toLocaleString();}
+function taxExcl(x){return Math.floor(Number(x||0));}
+/* 異動履歴を見て「その月の所属店舗」を返す（履歴がなければ現在の店舗） */
+function storeAt(s,year,m){
+  const v=valueAsOf(assignHistory,s.id,'store',year+'-'+String(m).padStart(2,'0')+'-01');
+  return v||s.store;
+}
+/* スタッフ別 目標割合（%）。数値管理の「🎯 目標割合」で設定。設定がなければ100 */
+function targetPctAt(s,year,m){
+  const v=valueAsOf(assignHistory,s.id,'target_pct',year+'-'+String(m).padStart(2,'0')+'-01');
+  const n=Number(v);
+  return (v===null||v===undefined||v===''||isNaN(n))?100:n;
+}
+/* 目標割合を掛ける評価項目（個人の売上・客数）。遅刻・店舗全体・手入力などには掛けない */
+const PCT_SOURCES=['total_sales','meimei_sales','meimei_free40','tanden','meimei_clients'];
+/* 四半期の所属店舗＝その期でまだ来ていない月を除いた最後の月の店舗 */
+function quarterStore(s,year,months){
+  let m=months[0];
+  months.forEach(function(x){if(!isFutureMonth(year,x))m=x;});
+  return storeAt(s,year,m);
+}
+function isFutureMonth(year,m){
+  const now=new Date();
+  const ny=now.getFullYear(),nm=now.getMonth()+1;
+  return year>ny||(year===ny&&m>nm);
+}
+
+/* ===== 店舗単位の集計（数値管理と同じ計算。目標・結果とも税抜） ===== */
+let storeCache={};
+function getStoreMonth(storeJP,year,month){
+  const monthStr=year+'-'+String(month).padStart(2,'0');
+  const key=storeJP+'_'+monthStr;
+  if(!storeCache[key])storeCache[key]=computeStoreMonth(storeJP,monthStr);
+  return storeCache[key];
+}
+async function computeStoreMonth(storeJP,monthStr){
+  const {data:allStudents}=await must(sb.from('students').select('id,position,store').eq('is_active',true));
+  const y=Number(monthStr.slice(0,4)),mo=Number(monthStr.slice(5,7));
+  const staffList=(allStudents||[]).filter(function(s){return (s.store==='両店'||storeAt(s,y,mo)===storeJP)&&s.position!=='管理者';});
+  const staffIds=staffList.map(function(s){return s.id;});
+  const {data:allocData}=await must(sb.from('sales_allocation').select('*').eq('month',monthStr).maybeSingle());
+  const alloc=allocData||{ailes_pct:50,soleil_pct:50};
+  const {data:prodData}=await must(sb.from('role_productivity').select('*').lte('month',monthStr).order('month',{ascending:false}));
+  const roleMap={};
+  (prodData||[]).forEach(function(r){if(!(r.position in roleMap))roleMap[r.position]=Number(r.monthly_target)||0;});
+  let salesRows=[];
+  if(staffIds.length){
+    const {data}=await must(sb.from('sales_data').select('*').in('student_id',staffIds).eq('month',monthStr));
+    salesRows=data||[];
+  }
+  const shortCode=storeShortCode(storeJP);
+  let target=0,resultExcl=0,clients=0,hasData=false;
+  /* 店舗の目標（役職別基準値の合計）は「指名＋フリー40%」の考え方なので、実績も同じ数え方で比べる */
+  staffList.forEach(function(s){
+    const isRyoten=s.store==='両店';
+    const pct=isRyoten?((storeJP==='エルズ'?(alloc.ailes_pct||50):(alloc.soleil_pct||50))/100):1;
+    target+=Math.round((roleMap[s.position]||0)*pct*targetPctAt(s,y,mo)/100);
+    let row;
+    if(isRyoten)row=salesRows.find(function(r){return r.student_id===s.id&&r.store===shortCode;});
+    else row=salesRows.find(function(r){return r.student_id===s.id&&!r.store;});
+    if(rowHasData(row))hasData=true;
+    if(row){
+      resultExcl+=Number(row.meimei_sales||0)+Number(row.free_sales||0)*0.4;
+      clients+=Number(row.meimei_clients||0)+Number(row.free_clients||0);
+    }
+  });
+  return {target:Math.floor(target),result:taxExcl(resultExcl),clients:clients,hasData:hasData};
+}
+
+/* ===== スタッフ個人の売上データ（sales_data・DBは税抜） ===== */
+async function loadSalesMap(ids,year,months){
+  const map={};
+  if(!ids.length)return map;
+  const ms=months.map(function(m){return year+'-'+String(m).padStart(2,'0');});
+  const {data}=await must(sb.from('sales_data').select('*').in('student_id',ids).in('month',ms));
+  (data||[]).forEach(function(r){const k=r.student_id+'_'+r.month;(map[k]=map[k]||[]).push(r);});
+  return map;
+}
+function rowHasData(row){
+  return !!row&&(row.meimei_sales!=null||row.free_sales!=null||row.tanden!=null||row.meimei_clients!=null||row.free_clients!=null);
+}
+function getRowFrom(map,sid,year,m){
+  const arr=map[sid+'_'+year+'-'+String(m).padStart(2,'0')]||[];
+  return arr.find(function(r){return !r.store;})||null;
+}
+
+function scoreForRate(rate,scaleJson){
+  const scale=(scaleJson||[]).slice().sort(function(a,b){return a[0]-b[0];});
+  let pts=0;
+  for(const pair of scale){if(rate>=pair[0])pts=pair[1];}
+  return pts;
+}
+
+/* ===== カリキュラムの遅れ =====
+   練習開始予定日から1か月過ぎても「合格」になっていない項目の数で点数を決める。
+   基準日＝その四半期の最終日（四半期の途中なら今日）。合格でも試験日が基準日より後なら、その時点では未合格として数える */
+const CURR_DELAY_POINTS=[100,50,40,30,20,10];  /* 遅れ0件=100点、1件=50点 … 5件=10点、6件以上=0点 */
+let currCache={},currMaster=null;
+function getCurrRows(sid){
+  if(!currCache[sid])currCache[sid]=(async function(){
+    if(!currMaster){const {data}=await must(sb.from('curriculum_master').select('id,name'));currMaster={};(data||[]).forEach(function(c){currMaster[c.id]=c.name;});}
+    const {data}=await must(sb.from('progress').select('*').eq('student_id',sid));
+    return data||[];
+  })();
+  return currCache[sid];
+}
+function addMonthsStr(d,n){
+  const [y,m,dd]=d.split('-').map(Number);
+  const lastDay=new Date(y,m+n,0).getDate();  /* 1/31の1か月後は2/28（月末にそろえる） */
+  const dt=new Date(y,m-1+n,Math.min(dd,lastDay));
+  return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+}
+function quarterRefDate(year,months){
+  const last=months.at(-1);
+  const end=new Date(year,last,0);
+  const now=new Date();
+  const ref=end<now?end:now;
+  return ref.getFullYear()+'-'+String(ref.getMonth()+1).padStart(2,'0')+'-'+String(ref.getDate()).padStart(2,'0');
+}
+
+/* ===== 部下の評価点の平均（店長の「スタッフ育成」用） ===== */
+let subAvgCache={};
+function getSubordinateAvg(storeJP,year,months){
+  const key=storeJP+'_'+year+'_'+months.join('-');
+  if(!subAvgCache[key])subAvgCache[key]=computeSubordinateAvg(storeJP,year,months);
+  return subAvgCache[key];
+}
+async function computeSubordinateAvg(storeJP,year,months){
+  const subs=students.filter(function(s){return SUB_ROLES.includes(s.position)&&quarterStore(s,year,months)===storeJP;});
+  const ids=subs.map(function(s){return s.id;});
+  const list=[];
+  if(!ids.length)return {avg:0,list:list,count:0};
+  const {data}=await must(sb.from('eval_entries').select('*').in('student_id',ids).eq('year',year).in('month',months));
+  const em={};
+  (data||[]).forEach(function(r){em[r.student_id+'_'+r.criteria_id+'_'+r.month]=r;});
+  const salesMap=await loadSalesMap(ids,year,months);
+  for(const s of subs){
+    /* 部下側に同じ項目があっても無限ループしないよう sub_avg は除外 */
+    const crit=allCriteria.filter(function(c){return c.position===s.position&&c.data_source!=='sub_avg';});
+    if(!crit.length){list.push({s:s,total:null,reason:'評価項目なし'});continue;}
+    const ctx={
+      getEntry:function(cid,m){return em[s.id+'_'+cid+'_'+m];},
+      getRow:function(sid,m){return getRowFrom(salesMap,sid,year,m);}
+    };
+    let total=0;
+    for(const c of crit){const r=await evalCriterion(c,s,year,months,ctx);total+=r.weighted;}
+    /* 合計0点＝まだデータが入っていない人として平均から外す */
+    if(total<=0){list.push({s:s,total:null,reason:'データなし'});continue;}
+    list.push({s:s,total:Math.round(total*10)/10});
+  }
+  const valid=list.filter(function(x){return x.total!=null;});
+  const avg=valid.length?valid.reduce(function(a,x){return a+x.total;},0)/valid.length:0;
+  return {avg:Math.round(avg*10)/10,list:list,count:valid.length};
+}
+
+/* ===== 1項目ぶんの計算（一覧・詳細で共通） ===== */
+function monthColHtml(m,tgtText,valText,hit,future,label){
+  if(future)return '<div class="month-col" style="opacity:.45"><div class="month-col-label">'+m+'月</div><div class="month-col-target">'+(label||'—')+'</div><div class="month-col-result">—</div></div>';
+  return '<div class="month-col'+(hit?' hit':'')+'"><div class="month-col-label">'+m+'月</div><div class="month-col-target">'+tgtText+'</div><div class="month-col-result">'+valText+'</div></div>';
+}
+
+async function evalCriterion(c,st,year,months,ctx){
+  const w=Number(c.weight||0);
+  const src=c.data_source||'manual';
+  const res={c:c,w:w,src:src,html:'',targetSum:0,resultSum:0,rate:0,score:0,weighted:0,note:'',noBase:false,auto:src!=='manual'};
+
+  if(src==='manual'){
+    let t=0,r=0,has=false;
+    months.forEach(function(m){
+      if(c.calc_type==='inverse_count'&&isFutureMonth(year,m))return;
+      const e=ctx.getEntry(c.id,m);
+      if(e&&e.target!=null){has=true;t+=Number(e.target||0);}
+      r+=Number(e&&e.result||0);
+    });
+    res.targetSum=t;res.resultSum=r;
+    if(c.calc_type==='inverse_count'){res.rate=has?Math.max(0,1-(r/(t||1))):0;}
+    else{res.rate=t>0?(r/t):0;}
+    res.score=scoreForRate(res.rate,c.scale_json);
+    res.weighted=res.score*w;
+    return res;
+  }
+
+  const cols=[];
+  if(src==='sub_avg'){
+    const d=await getSubordinateAvg(quarterStore(st,year,months),year,months);
+    res.score=d.avg;
+    res.resultSum=d.count;
+    res.weighted=res.score*w;
+    if(!d.count){res.note='対象の部下の評価データがありません';res.html='<div class="month-col"><div class="month-col-result">対象なし</div></div>';return res;}
+    const show=canSeeAll();
+    d.list.forEach(function(x){
+      cols.push('<div class="month-col"><div class="month-col-label">'+esc(x.s.name)+'</div><div class="month-col-target">'+esc(x.s.position)+'</div><div class="month-col-result">'+(x.total==null?esc(x.reason):(show?x.total+'点':'対象'))+'</div></div>');
+    });
+    cols.push('<div class="total-col"><div class="total-col-label">平均</div><div class="total-col-nums">'+d.count+'名</div><div class="total-col-rate">'+(show?d.avg+'点':'—')+'</div></div>');
+    res.html=cols.join('');
+    return res;
+  }
+  if(src==='curr_delay'){
+    const rows=await getCurrRows(st.id);
+    const ref=quarterRefDate(year,months);
+    const named=rows.filter(function(r){return r.curriculum_id&&currMaster[r.curriculum_id];});
+    const noPlan=named.filter(function(r){return !r.planned_start_date&&r.status!=='合格';});
+    const delayed=named.filter(function(r){
+      if(!r.planned_start_date)return false;
+      if(addMonthsStr(r.planned_start_date,1)>=ref)return false;
+      const passed=r.status==='合格'&&(!r.exam_date||r.exam_date<=ref);
+      return !passed;
+    });
+    const n=delayed.length;
+    res.resultSum=n;
+    res.score=n<CURR_DELAY_POINTS.length?CURR_DELAY_POINTS.at(n):0;
+    res.weighted=res.score*w;
+    res.note=noPlan.length?('練習開始予定日が未入力の項目が'+noPlan.length+'件あります（遅れの判定に入りません）'):'';
+    const cols=delayed.map(function(r){
+      return '<div class="month-col"><div class="month-col-label">予定 '+esc(r.planned_start_date)+'</div><div class="month-col-target">'+esc(r.status||'')+'</div><div class="month-col-result">'+esc(currMaster[r.curriculum_id])+'</div></div>';
+    });
+    if(!n)cols.push('<div class="month-col hit"><div class="month-col-result">遅れなし</div></div>');
+    if(noPlan.length)cols.push('<div class="month-col"><div class="month-col-label">予定日未入力</div><div class="month-col-result">'+noPlan.length+'件</div></div>');
+    cols.push('<div class="total-col"><div class="total-col-label">遅れ</div><div class="total-col-nums">'+n+'件</div><div class="total-col-rate">'+esc(ref)+'時点</div></div>');
+    res.html=cols.join('');
+    return res;
+  }
+  if(src==='late_count'){
+    let sum=0,has=false;
+    months.forEach(function(m){
+      if(isFutureMonth(year,m)){cols.push(monthColHtml(m,'','',false,true));return;}
+      const row=ctx.getRow(st.id,m);
+      const v=(row&&row.late!=null)?Number(row.late):null;
+      if(v!=null){has=true;sum+=v;}
+      cols.push(monthColHtml(m,'遅刻',v==null?'未入力':v+'回',false,false));
+    });
+    res.resultSum=sum;
+    res.score=has?Math.max(0,60-10*sum):0;
+    res.note=has?'':'遅刻数が未入力です';
+    res.weighted=res.score*w;
+    cols.push('<div class="total-col"><div class="total-col-label">合計</div><div class="total-col-nums">'+sum+'回</div><div class="total-col-rate">'+(has?'−10点/回':'未入力')+'</div></div>');
+    res.html=cols.join('');
+    return res;
+  }
+
+  const isMoney=(src==='total_sales'||src==='meimei_sales'||src==='meimei_free40'||src==='tanden'||src==='store_sales');
+  const base=(c.base_value!=null&&c.base_value!=='')?Number(c.base_value):null;
+  const hasBase=(src==='store_sales')||base!=null;
+  let tSum=0,rSum=0;
+  for(const m of months){
+    if(isFutureMonth(year,m)){cols.push(monthColHtml(m,'','',false,true));continue;}
+    let tgt=(src==='store_sales')?null:base,val=0;
+    /* 時短などで目標割合が設定されている人は、個人の売上・客数の目標をその割合に下げる */
+    if(tgt!=null&&PCT_SOURCES.includes(src))tgt=Math.round(tgt*targetPctAt(st,year,m)/100);
+    if(src==='store_sales'||src==='store_clients'){
+      const d=await getStoreMonth(storeAt(st,year,m),year,m);
+      if(!d.hasData){cols.push(monthColHtml(m,'未入力','',false,true,'未入力'));continue;}
+      if(src==='store_sales'){tgt=d.target;val=d.result;}
+      else{val=d.clients;}
+    } else {
+      const row=ctx.getRow(st.id,m);
+      if(!rowHasData(row)){cols.push(monthColHtml(m,'','',false,true,'未入力'));continue;}
+      if(src==='total_sales')val=taxExcl(Number(row.meimei_sales||0)+Number(row.free_sales||0)+Number(row.tanden||0));
+      else if(src==='meimei_sales')val=taxExcl(row.meimei_sales);
+      /* 指名技術売上にフリー売上の40%を足す */
+      else if(src==='meimei_free40')val=taxExcl(Number(row.meimei_sales||0)+Number(row.free_sales||0)*0.4);
+      else if(src==='tanden')val=taxExcl(row.tanden);
+      else if(src==='meimei_clients')val=Number(row.meimei_clients||0);
+    }
+    if(tgt!=null)tSum+=tgt;
+    rSum+=val;
+    const hit=tgt!=null&&tgt>0&&val>=tgt;
+    cols.push(monthColHtml(m,tgt!=null?'目標 '+fmtNum(tgt):'基準なし',fmtNum(val),hit,false));
+  }
+  res.targetSum=tSum;res.resultSum=rSum;res.noBase=!hasBase;
+  if(hasBase){
+    res.rate=tSum>0?(rSum/tSum):0;
+    res.score=scoreForRate(res.rate,c.scale_json);
+  } else {
+    res.note='基準値が未設定です（実績のみ表示）';
+  }
+  res.weighted=res.score*w;
+  cols.push('<div class="total-col"><div class="total-col-label">合計</div><div class="total-col-nums">'+(hasBase?fmtNum(tSum)+'→':'')+fmtNum(rSum)+'</div><div class="total-col-rate">'+(hasBase?Math.round(res.rate*100)+'%':'基準未設定')+'</div></div>');
+  res.html=cols.join('');
+  return res;
+}
+
+/* 1人・1四半期ぶん。合計は人事評価の一覧と同じ */
+async function person(s,year,quarter){
+  const months=QUARTER_MONTHS[quarter];
+  const {data:critData}=await must(sb.from('eval_criteria').select('*').eq('is_active',true).order('sort_order'));
+  allCriteria=critData||[];
+  const {data:entryData}=await must(sb.from('eval_entries').select('*').eq('student_id',s.id).eq('year',year).in('month',months));
+  const salesMap=await loadSalesMap([s.id],year,months);
+  const ctx={
+    getEntry:function(cid,m){return (entryData||[]).find(function(r){return r.criteria_id===cid&&r.month===m;});},
+    getRow:function(sid,m){return getRowFrom(salesMap,sid,year,m);}
+  };
+  const items=[];let total=0;
+  for(const c of allCriteria.filter(function(x){return x.position===s.position;})){
+    const res=await evalCriterion(c,s,year,months,ctx);
+    total+=res.weighted;items.push(res);
+  }
+  return {items:items,total:total};
+}
+function clear(){storeCache={};subAvgCache={};currCache={};currMaster=null;}
+function isTarget(s){return !!s&&EVAL_TARGET_ROLES.includes(s.position);}
+return {person:person,clear:clear,isTarget:isTarget,isFutureMonth:isFutureMonth,fmtNum:fmtNum};
+})();
+
+let evalHtml={},evalView={};   /* evalHtml：計算ずみの表示。evalView：それぞれの場所で開いている四半期 */
+function clearEval(){evalHtml={};EvalCalc.clear();}
+/* 人事評価を出してよい相手か：本人と、面談シートでその人を見られる人だけ */
+function canSeeEval(s,month){return EvalCalc.isTarget(s)&&(s.id===ME.id||canSeeStaff(s,month));}
+function quarterStep(v,delta){
+  const n=v.year*4+(v.quarter-1)+delta;
+  return {year:Math.floor(n/4),quarter:n%4+1};
+}
+function quarterStarted(v){return !EvalCalc.isFutureMonth(v.year,v.quarter*3-2);}
+function showEval(boxId,s,month){
+  const box=document.getElementById(boxId);
+  if(!canSeeEval(s,month)){box.style.display='none';evalView[boxId]=null;return;}
+  const old=evalView[boxId];
+  /* 保存で描き直しただけのときは、開いていた四半期のままにする */
+  if(!old||old.sid!==s.id||old.month!==month){
+    let v={year:Number(month.slice(0,4)),quarter:Math.ceil(Number(month.slice(5,7))/3)};
+    if(!quarterStarted(v))v=quarterStep(v,-1);   /* 来月分のシートで、まだ始まっていない四半期のとき */
+    evalView[boxId]={sid:s.id,month:month,year:v.year,quarter:v.quarter};
+  }
+  box.style.display='';
+  drawEval(boxId);
+}
+function moveEval(boxId,delta){
+  const next=quarterStep(evalView[boxId],delta);
+  if(!quarterStarted(next))return;
+  Object.assign(evalView[boxId],next);
+  drawEval(boxId);
+}
+async function drawEval(boxId){
+  const v=evalView[boxId],s=v.sid===ME.id?ME:students.find(function(x){return x.id===v.sid;});
+  const key=v.sid+'_'+v.year+'_'+v.quarter;
+  const put=function(total,body){
+    const canNext=quarterStarted(quarterStep(v,1));
+    document.getElementById(boxId).innerHTML='<div class="card-title" style="margin-bottom:8px">人事評価の達成状況</div>'
+      +'<div class="ev-head"><div class="month-nav"><button class="month-nav-btn" aria-label="前の四半期" onclick="moveEval(\''+boxId+'\',-1)">◀</button>'
+      +'<span style="font-size:13px;font-weight:700;padding:0 6px">'+v.year+'年'+(v.quarter*3-2)+'〜'+(v.quarter*3)+'月</span>'
+      +'<button class="month-nav-btn" aria-label="次の四半期" onclick="moveEval(\''+boxId+'\',1)"'+(canNext?'':' disabled style="opacity:.35"')+'>▶</button></div>'
+      +'<div class="ev-total">'+total+'</div></div>'+body;
+  };
+  if(evalHtml[key]){put(evalHtml[key].total,evalHtml[key].body);return;}
+  put('','<div class="empty-msg" style="padding:12px">計算しています…</div>');
+  let total='',body='';
+  const store=evalHtml;
+  try{
+    const r=await EvalCalc.person(s,v.year,v.quarter);
+    if(r.items.length){
+      total='評価点<b>'+r.total.toFixed(1)+'</b>点';
+      body=r.items.map(evalItemHtml).join('')
+        +'<div style="font-size:11.5px;color:var(--mid);line-height:1.7;border-top:1px solid #f0ebe5;padding-top:8px">数字が入っている月までの合計です。人事評価のページと同じ計算で、自動で出ています。</div>';
+    } else body='<div class="empty-msg" style="padding:12px">この役職の評価項目がまだ設定されていません</div>';
+    store[key]={total:total,body:body};
+  }catch(e){body='<div class="empty-msg" style="padding:12px">人事評価の数字を読み込めませんでした。開き直してください</div>';total='';}
+  /* 計算しているあいだに別の人・別の四半期へ移っていたら、書きかえない */
+  const now=evalView[boxId];
+  if(now&&now.sid+'_'+now.year+'_'+now.quarter===key)put(total,body);
+}
+function evalItemHtml(res){
+  const f=EvalCalc.fmtNum,pctW=Math.round(res.w*100);
+  const usesRate=!['late_count','curr_delay','sub_avg'].includes(res.src)&&!res.noBase;
+  const inverse=res.src==='manual'&&res.c.calc_type==='inverse_count';
+  const empty=usesRate&&!res.targetSum&&!res.resultSum;
+  let big='',nums='';
+  if(res.src==='late_count'){big=res.note?'未入力':res.resultSum+'回';nums='遅刻の合計';}
+  else if(res.src==='curr_delay'){big=res.resultSum?'遅れ '+res.resultSum+'件':'遅れなし';nums='カリキュラムの遅れ';}
+  else if(res.src==='sub_avg'){big=res.resultSum?res.score+'点':'対象なし';nums='部下'+res.resultSum+'名の評価点の平均';}
+  else if(res.noBase){big='基準未設定';nums='実績 '+f(res.resultSum);}
+  else if(empty){big='未入力';nums='まだ数字が入っていません';}
+  else{big=inverse?'結果 '+f(res.resultSum):Math.round(res.rate*100)+'%';nums='目標 '+f(res.targetSum)+' ／ '+(inverse?'結果 ':'実績 ')+f(res.resultSum);}
+  const bar=usesRate&&!inverse&&!empty?'<div class="ev-bar"><i class="'+(res.rate>=1?'full':'')+'" style="width:'+Math.min(100,Math.max(0,res.rate*100))+'%"></i></div>':'';
+  return '<div class="ev-item"><div class="ev-top"><span class="ev-name">'+esc(res.c.name)+'</span><span class="ev-rate">'+esc(big)+'</span></div>'+bar
+    +'<div class="ev-nums"><span>'+esc(nums)+'</span><span>'+res.score+'点 × 重み'+pctW+'% = '+res.weighted.toFixed(1)+'</span></div>'
+    +(res.src==='curr_delay'&&res.note?'<div class="ev-nums">'+esc(res.note)+'</div>':'')
+    +(res.auto&&res.html&&res.src!=='sub_avg'?'<details><summary>内訳を見る</summary><div class="month-cols">'+res.html+'</div></details>':'')+'</div>';
+}
+
 /* ===== 自分のシート ===== */
 let mineSheet=null,mineQuestions=[];
 async function loadMine(){
   const month=document.getElementById('mine-month').value;
+  clearEval();
+  showEval('mine-eval',ME,month);
   const [formError,{data,error:sheetError}]=await Promise.all([loadForm(),sb.from('interview_sheets').select('*').eq('month',month).eq('student_id',ME.id).maybeSingle()]);
   const error=formError||sheetError;
   if(error){document.getElementById('mine-form').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
@@ -496,6 +922,7 @@ async function loadManageList(){
   document.getElementById('mg-list').style.display='';
   document.getElementById('mg-summary').style.display='';
   mgOpenId=null;
+  clearEval();
   const [formError,r1,r2]=await Promise.all([
     loadForm(),
     limitStaff(sb.from('interview_sheets').select(sheetCols()).eq('month',mgMonth),[mgMonth]),
@@ -539,6 +966,7 @@ function openDetail(sid){
     .sort(function(a,b){return INTERVIEWER_ORDER.indexOf(a.position)-INTERVIEWER_ORDER.indexOf(b.position);})
     .map(function(x){return '<option value="'+esc(x.name)+'"'+((sh&&sh.interviewer||ME.name)===x.name?' selected':'')+'>'+esc(x.name)+'（'+esc(x.position)+'）</option>';}).join('');
   const html='<div class="save-row" style="justify-content:flex-start;margin-bottom:10px"><button class="btn btn-outline btn-sm" onclick="loadManageList()">← 一覧にもどる</button></div>'
+    +'<div class="card" id="mg-eval" style="display:none"></div>'
     +'<div class="card"><div class="card-title">'+esc(s.name)+'（'+esc(s.position||'')+'）'+esc(monthLabel(mgMonth))+'の面談前シート</div>'
     +(sh&&(sh.submitted_at||sh.updated_at)?sheetReadHtml(sh,canSecret()):'<div class="empty-msg">まだ記入されていません</div><details><summary>シートの質問を見る</summary>'+QUESTIONS.filter(function(q){return !q.secret||canSecret();}).map(function(q){return '<div class="list-item">'+esc(fullLabel(q))+(q.hint?'\n<small>'+esc(q.hint)+'</small>':'')+'</div>';}).join('')+'</details>')+'</div>'
     +(carried.length?'<div class="card"><div class="card-title">前回までの約束（まだのもの）</div>'+carried.map(actionEditHtml).join('')+'</div>':'')
@@ -556,6 +984,7 @@ function openDetail(sid){
   const d=document.getElementById('mg-detail');
   const restoring=Object.keys(kept).length>0;
   d.innerHTML=html;d.style.display='';
+  showEval('mg-eval',s,mgMonth);
   document.getElementById('mg-list').style.display='none';
   document.getElementById('mg-summary').style.display='none';
   if(restoring){
@@ -596,15 +1025,14 @@ async function loadAnalysis(){
   const n=Number(document.getElementById('an-range').value);
   const from=addMonth(to,-(n-1));
   const store=document.getElementById('an-store').value;
-  const trendFrom=addMonth(to,-5);
   /* 保存した分析には見えない人の内容が入っていることがあるので、店長・チーフには自分が保存したものだけ出す */
   const anMonths=[];
-  for(let m=trendFrom<from?trendFrom:from;m<=to;m=addMonth(m,1))anMonths.push(m);
+  for(let m=from;m<=to;m=addMonth(m,1))anMonths.push(m);
   let anQuery=sb.from('interview_analyses').select('*');
   if(!canSeeAllStaff())anQuery=anQuery.eq('created_by',ME.name||'');
   const [formError,r1,r2,r3]=await Promise.all([
     loadForm(),
-    limitStaff(sb.from('interview_sheets').select(sheetCols()).gte('month',trendFrom<from?trendFrom:from).lte('month',to),anMonths),
+    limitStaff(sb.from('interview_sheets').select(sheetCols()).gte('month',from).lte('month',to),anMonths),
     limitStaff(sb.from('interview_actions').select('*'),anMonths),
     anQuery.order('created_at',{ascending:false}).limit(20)
   ]);
@@ -625,28 +1053,12 @@ async function loadAnalysis(){
   for(let m=from;m<=to;m=addMonth(m,1))targets+=targetStaff(m,store).length;
   const sub=period.filter(function(r){return r.submitted_at;}).length;
   const met=period.filter(function(r){return r.interview_date;}).length;
-  const avg=function(rows,k){const v=rows.map(function(r){return Number(r[k]);}).filter(function(x){return x>0;});return v.length?(v.reduce(function(a,b){return a+b;},0)/v.length):null;};
   const openActs=acts.filter(function(a){return a.status!=='完了';});
   const over=openActs.filter(isOverdue).length;
-  const sc=avg(period,'self_score'),ld=avg(period,'workload');
   document.getElementById('an-kpi').innerHTML=
     '<div><small>シート提出</small><b>'+sub+'</b><span>対象 '+targets+'人分中</span></div>'
     +'<div><small>面談実施</small><b>'+met+'</b><span>対象 '+targets+'人分中</span></div>'
-    +'<div><small>自己評価の平均</small><b>'+(sc==null?'—':sc.toFixed(1))+'</b><span>5点満点</span></div>'
-    +'<div><small>負担感の平均</small><b>'+(ld==null?'—':ld.toFixed(1))+'</b><span>5がいちばんきつい</span></div>'
     +'<div><small>まだの約束</small><b>'+openActs.length+'</b><span>うち期限切れ '+over+'</span></div>';
-
-  /* 月ごとの推移 */
-  const trend=function(k){
-    let h='';
-    for(let m=trendFrom;m<=to;m=addMonth(m,1)){
-      const v=avg(all.filter(function(r){return r.month===m;}),k);
-      h+='<div class="bar-row"><span class="lb">'+Number(m.slice(5))+'月</span><span class="bar"><i style="width:'+(v?v/5*100:0)+'%"></i></span><span class="v">'+(v==null?'—':v.toFixed(1))+'</span></div>';
-    }
-    return h;
-  };
-  document.getElementById('an-trend-score').innerHTML=trend('self_score');
-  document.getElementById('an-trend-load').innerHTML=trend('workload');
 
   /* 内容の一覧。質問の文が変わっていたら、答えは書いたときの質問の下に分けて出す */
   const block=function(title,items,open,note){
@@ -660,8 +1072,8 @@ async function loadAnalysis(){
     if(!g){g={q:q,old:isOld,items:[],nums:[]};groups.push(g);}
     return g;
   };
-  /* 点数2つは上のグラフで、⑨は面談タブで見るので、ここには出さない */
-  const listed=function(q){return !q.secret&&q.key!=='self_score'&&q.key!=='workload';};
+  /* ⑨は面談タブで見るので、ここには出さない */
+  const listed=function(q){return !q.secret;};
   QUESTIONS.filter(listed).forEach(function(q){groupOf(q,false);});
   period.forEach(function(r){
     questionsOf(r).filter(listed).forEach(function(q){
@@ -772,18 +1184,12 @@ async function loadEdit(){
   if(!ok){document.getElementById('ed-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
   edStart(QUESTIONS,false);
 }
-function edNote(q){
-  if(q.key==='self_score')return '分析の「自己評価の平均」に使う点数です。5が良い、の向きは変えないでください。';
-  if(q.key==='workload')return '分析の「負担感の平均」に使う点数です。5がきつい、の向きは変えないでください。';
-  return '';
-}
 function edCard(q,i,count){
   const field=function(name,value,place){return '<input class="inp" value="'+esc(value)+'" placeholder="'+esc(place)+'" maxlength="100" oninput="edSet('+i+',\''+name+'\',this.value)" aria-label="'+esc(place)+'" style="margin-top:6px">';};
   return '<div class="card"><div class="act-head" style="margin-bottom:6px"><b style="color:var(--gold);font-size:15px">'+esc(q.no.trim()||'（点数の続き）')+'</b><span>'+(q.type==='scale'?'1〜5で答える':'文章で答える')+'</span></div>'
     +'<textarea class="txt" style="min-height:52px" maxlength="200" placeholder="質問の文" aria-label="質問の文" oninput="edSet('+i+',\'label\',this.value)">'+esc(q.label)+'</textarea>'
     +field('hint',q.hint||'','補足の説明（なくてもOK）')
     +(q.type==='scale'?'<div class="grid2" style="gap:0 10px">'+field('cap0',q.cap[0],'1の意味（例：1 全然だめ）')+field('cap1',q.cap[1],'5の意味（例：5 とても良い）')+'</div>':'')
-    +(edNote(q)?'<div class="hint" style="font-size:11.5px;color:var(--mid);margin-top:6px">'+edNote(q)+'</div>':'')
     +(q.secret?'':'<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-outline btn-sm" onclick="edMove('+i+',-1)"'+(i===0?' disabled style="opacity:.35"':'')+'>↑ 上へ</button>'
       +'<button class="btn btn-outline btn-sm" onclick="edMove('+i+',1)"'+(i>=count-1?' disabled style="opacity:.35"':'')+'>↓ 下へ</button>'
       +'<button class="btn btn-red btn-sm" style="margin-left:auto" onclick="edRemove('+i+')">外す</button></div>')
@@ -872,7 +1278,7 @@ async function edSave(){
 }
 
 /* ボタンから呼ぶ関数 */
-Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis,edSet,edMove,edRemove,edAdd,edRestore,edCancel,edSave,edPreview});
+Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis,edSet,edMove,edRemove,edAdd,edRestore,edCancel,edSave,edPreview,moveEval});
 
 /* ===== 起動 ===== */
 (async function(){
