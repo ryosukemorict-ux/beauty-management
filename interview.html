@@ -102,6 +102,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     <button class="tab-btn active" data-tab="mine" onclick="switchTab('mine')">✍️ 自分のシート</button>
     <button class="tab-btn" data-tab="manage" onclick="switchTab('manage')" style="display:none">💬 面談</button>
     <button class="tab-btn" data-tab="analysis" onclick="switchTab('analysis')" style="display:none">📊 分析</button>
+    <button class="tab-btn" data-tab="edit" onclick="switchTab('edit')" style="display:none">🛠 面談シート編集</button>
   </div>
 
   <!-- ===== 自分のシート（全スタッフ） ===== -->
@@ -115,7 +116,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
       <span id="mine-state"></span>
     </div>
     <div class="card">
-      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:14px">面談の前に書いておくシートです。見られるのは、あなたとチーフ以上の人だけです。思っていることをそのまま書いてください。書けない項目は空欄で大丈夫です。</div>
+      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:14px">面談の前に書いておくシートです。<span id="mine-viewers">見られるのは、あなたと代表・管理者、同じ店舗の上の役職の人だけです。</span>思っていることをそのまま書いてください。書けない項目は空欄で大丈夫です。</div>
       <div id="mine-form"></div>
       <div class="save-row">
         <button class="btn btn-outline" onclick="saveMine(false)">下書き保存</button>
@@ -124,12 +125,12 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
       <div class="status" id="mine-status"></div>
     </div>
     <div class="card" id="mine-actions-card" style="display:none">
-      <div class="card-title">あなたのアクション（面談で決めたこと）</div>
+      <div class="card-title">面談で決めたこと・約束したこと</div>
       <div id="mine-actions"></div>
     </div>
   </div>
 
-  <!-- ===== 面談（チーフ以上） ===== -->
+  <!-- ===== 面談（チーフ以上・見える範囲は canSeeStaff） ===== -->
   <div class="panel" id="panel-manage">
     <div class="filter-row">
       <select class="sel" id="mg-store" onchange="loadManageList()">
@@ -148,7 +149,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     <div id="mg-detail" style="display:none"></div>
   </div>
 
-  <!-- ===== 分析（チーフ以上） ===== -->
+  <!-- ===== 分析（チーフ以上・見える範囲は canSeeStaff） ===== -->
   <div class="panel" id="panel-analysis">
     <div class="filter-row">
       <select class="sel" id="an-store" onchange="loadAnalysis()">
@@ -174,7 +175,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     </div>
     <div class="card">
       <div class="card-title">🤖 AI分析</div>
-      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:10px">①「AI用にまとめてコピー」を押す → ② Claudeに貼り付けて送る → ③ 返ってきた分析を下の欄に貼り付けて保存。保存した分析はチーフ以上がいつでも見られます。</div>
+      <div style="font-size:12.5px;color:var(--mid);line-height:1.7;margin-bottom:10px">①「AI用にまとめてコピー」を押す → ② Claudeに貼り付けて送る → ③ 返ってきた分析を下の欄に貼り付けて保存。保存した分析を見られるのは、保存した本人と代表・管理者だけです。</div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="an-anon" checked style="width:20px;height:20px"> 名前を伏せる（Aさん・Bさん…）</label>
       <label id="an-secret-wrap" style="display:none;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" id="an-secret" style="width:20px;height:20px"> 「代表だけに伝えたいこと」も含める</label>
       <div class="save-row" style="justify-content:flex-start"><button class="btn btn-gold" id="an-copy-btn" onclick="copyForAI()">AI用にまとめてコピー</button></div>
@@ -185,6 +186,26 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     </div>
     <div id="an-lists"></div>
   </div>
+
+  <!-- ===== 面談シート編集（チーフ以上） ===== -->
+  <div class="panel" id="panel-edit">
+    <div class="card" style="font-size:12.5px;color:var(--mid);line-height:1.8">スタッフが面談前に書くシートの質問を直せます。<b>ailes・soleil共通で、全員のシートが変わります。</b><br>保存すると、まだ提出していないシートから新しい質問になります。提出済みのシートは、当時の質問のまま残ります。</div>
+    <div id="ed-list"></div>
+    <div class="save-row" id="ed-add" style="justify-content:flex-start;margin-bottom:14px">
+      <button class="btn btn-outline btn-sm" onclick="edAdd('text')">＋ 文章で答える質問</button>
+      <button class="btn btn-outline btn-sm" onclick="edAdd('scale')">＋ 1〜5で答える質問</button>
+    </div>
+    <div id="ed-secret"></div>
+    <div class="card" id="ed-save-card">
+      <div class="save-row" style="margin-top:0">
+        <button class="btn btn-outline" onclick="edCancel()">変更をやめる</button>
+        <button class="btn btn-dark" id="ed-save-btn" onclick="edSave()">この内容で保存</button>
+      </div>
+      <div class="status" id="ed-status"></div>
+    </div>
+    <div class="card"><details id="ed-preview-box" ontoggle="edPreview()"><summary>スタッフの画面での見え方を確認</summary><div id="ed-preview" style="margin-top:10px"></div></details></div>
+    <div class="card"><details><summary>これまでの変更</summary><div id="ed-history"></div></details></div>
+  </div>
 </div>
 <div class="locked" id="locked-view" style="display:none"></div>
 
@@ -194,8 +215,12 @@ const SUPABASE_URL='https://nrweporylfaorlqektsk.supabase.co';
 const SUPABASE_ANON='sb_publishable_a3X1ltKqAaTv6CyxHIReug_xEPqqCSS';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON);
 
-/* 面談・分析を見られる役職（チーフ以上） */
+/* 面談・分析のタブを使える役職（チーフ以上） */
 const MANAGE_ROLES=['代表','管理者','店長','チーフ'];
+/* 両店舗の全員を見られる役職。ここにない役職（店長・チーフ）は、自分の店舗の、自分より下の役職だけ見られる */
+const FULL_VIEW_ROLES=['代表','管理者'];
+/* 役職の上下（左ほど上）。同じ役職と上の役職は見えない */
+const RANK_ORDER=['代表','マネージャー','店長','チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント','レセプション'];
 /* 「代表だけに伝えたいこと」を見られる役職 */
 const SECRET_ROLES=['代表','管理者'];
 /* 面談担当者の候補 */
@@ -203,32 +228,124 @@ const INTERVIEWER_ORDER=['代表','店長','チーフ'];
 /* シートの対象外（面談を受けない）役職 */
 const NOT_TARGET=['代表','管理者'];
 const POS_ORDER=['店長','マネージャー','チーフ','スタイリスト','Jrスタイリスト','カラーリスト','アシスタント','レセプション'];
-const ACTION_STATUS=['未着手','対応中','完了'];
-const ACTION_OWNERS=['本人','店長','チーフ','代表','会社'];
 
-/* 面談前シートの項目（ここを書きかえると項目が変わる） */
-const QUESTIONS=[
-  {key:'self_score',type:'scale',label:'① 今月の自分の点数',cap:['1 全然だめ','5 とても良い']},
-  {key:'self_reason',type:'text',label:'　その点数にした理由'},
-  {key:'good',type:'text',label:'② 今月うまくいったこと',hint:'小さなことでOK'},
-  {key:'trouble',type:'text',label:'③ 仕事で困っていること・うまくいっていないこと'},
-  {key:'worry',type:'text',label:'④ 今いちばん悩んでいること',hint:'仕事・人間関係・働き方など、何でも'},
-  {key:'company_request',type:'text',label:'⑤ 会社・お店にこうしてほしいこと',hint:'制度・設備・ルール・教育・休み方など'},
-  {key:'consult',type:'text',label:'⑥ 店長や先輩に相談したいこと・手伝ってほしいこと'},
-  {key:'workload',type:'scale',label:'⑦ 今の仕事の負担感',cap:['1 余裕がある','5 かなりきつい']},
-  {key:'next_goal',type:'text',label:'⑧ 来月やりたいこと・目標'},
-  {key:'secret_note',type:'text',label:'⑨ 代表だけに伝えたいこと（任意）',hint:'ここは代表だけが読みます。店長・チーフには表示されません',secret:true}
+/* 面談前シートの最初の質問。画面の「面談シート編集」で直すと、interview_forms の新しい行が優先される */
+const DEFAULT_QUESTIONS=[
+  {key:'self_score',type:'scale',label:'今月の自分の点数',cap:['1 全然だめ','5 とても良い']},
+  {key:'self_reason',type:'text',label:'その点数にした理由'},
+  {key:'good',type:'text',label:'今月うまくいったこと',hint:'小さなことでOK'},
+  {key:'trouble',type:'text',label:'仕事で困っていること・うまくいっていないこと'},
+  {key:'worry',type:'text',label:'今いちばん悩んでいること',hint:'仕事・人間関係・働き方など、何でも'},
+  {key:'company_request',type:'text',label:'会社・お店にこうしてほしいこと',hint:'制度・設備・ルール・教育・休み方など'},
+  {key:'consult',type:'text',label:'店長や先輩に相談したいこと・手伝ってほしいこと'},
+  {key:'workload',type:'scale',label:'今の仕事の負担感',cap:['1 余裕がある','5 かなりきつい']},
+  {key:'next_goal',type:'text',label:'来月やりたいこと・目標'},
+  {key:'secret_note',type:'text',label:'代表だけに伝えたいこと（任意）',hint:'ここは代表と管理者だけが読みます。店長・チーフには表示されません'}
 ];
-const SHEET_TEXT_KEYS=QUESTIONS.map(function(q){return q.key;});
+/* 代表と管理者だけが読む質問。質問をどう直しても、この項目だけは必ず残り、必ず店長・チーフから隠れる */
+const SECRET_KEY='secret_note';
+const MAX_QUESTIONS=20;
+/* 最初からある質問の答えは interview_sheets の専用の列、追加した質問の答えは extra 列に入る */
+const BUILTIN_TYPES={};
+DEFAULT_QUESTIONS.forEach(function(q){BUILTIN_TYPES[q.key]=q.type;});
 
 let ME=null,students=[],assignHistory=[];
 let mgSheets=[],mgActions=[],mgMonth='',mgOpenId=null;
 let anData=null;
+let formVersions=[],QUESTIONS=[];
 
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function storeLabel(v){return v==='エルズ'?'ailes':v;}
 function canManage(){return !!ME&&MANAGE_ROLES.includes(ME.position);}
 function canSecret(){return !!ME&&SECRET_ROLES.includes(ME.position);}
+/* ===== シートの質問 ===== */
+function isBuiltin(key){return Object.prototype.hasOwnProperty.call(BUILTIN_TYPES,key);}
+function cleanLabel(v){return String(v||'').replace(/^[\s　①-⑳]+/,'').trim();}
+/* 保存された質問を読める形に整える。⑨の扱いは保存データではなくここで決める */
+function normalizeQuestions(list){
+  const seen={},out=[];let secret=null;
+  (Array.isArray(list)?list:[]).forEach(function(q){
+    if(!q||typeof q.key!=='string'||seen[q.key])return;
+    if(!isBuiltin(q.key)&&!/^x[a-z0-9]+$/.test(q.key))return;
+    seen[q.key]=true;
+    const type=isBuiltin(q.key)?BUILTIN_TYPES[q.key]:(q.type==='scale'?'scale':'text');
+    const n={key:q.key,type:type,label:cleanLabel(q.label),hint:String(q.hint||'').trim()};
+    if(type==='scale')n.cap=[0,1].map(function(i){return String(Array.isArray(q.cap)&&q.cap[i]||'').trim();});
+    if(q.key===SECRET_KEY)secret=n;else out.push(n);
+  });
+  secret=secret||Object.assign({},DEFAULT_QUESTIONS.find(function(q){return q.key===SECRET_KEY;}));
+  secret.secret=true;
+  out.push(secret);
+  /* 番号は並び順から自動でつける。「理由」は点数のすぐ下にあるときだけ番号なし */
+  let no=0;
+  out.forEach(function(q,i){
+    const sub=q.key==='self_reason'&&i>0&&out[i-1].key==='self_score';
+    q.no=sub?'　':(no<20?String.fromCharCode(0x2460+no):(no+1)+'.')+' ';
+    if(!sub)no++;
+  });
+  return out;
+}
+/* 保存用（画面で付け足した番号などは入れない） */
+function packQuestions(list){
+  return list.map(function(q){
+    const o={key:q.key,type:q.type,label:cleanLabel(q.label),hint:String(q.hint||'').trim()};
+    if(q.type==='scale')o.cap=q.cap.map(function(c){return c.trim();});
+    return o;
+  });
+}
+function fullLabel(q){return q.no+q.label;}
+async function loadForm(){
+  const {data,error}=await sb.from('interview_forms').select('*').order('created_at',{ascending:false}).limit(30);
+  if(error)return error;
+  formVersions=data||[];
+  QUESTIONS=normalizeQuestions(formVersions.length?formVersions[0].questions:DEFAULT_QUESTIONS);
+  return null;
+}
+/* そのシートを書いたときの質問（記録がない古いシートは、最初の質問で書かれている） */
+function questionsOf(sheet){return normalizeQuestions(sheet&&sheet.questions||DEFAULT_QUESTIONS);}
+function answerOf(sheet,q){
+  if(!sheet)return null;
+  const v=isBuiltin(q.key)?sheet[q.key]:(sheet.extra||{})[q.key];
+  return v===undefined||v===''?null:v;
+}
+/* 本人の入力欄に出す質問。提出済みは当時のまま、未提出は最新。外された質問でも、書いた答えがあれば残す */
+function questionsForInput(sheet){
+  if(!sheet||!sheet.updated_at)return QUESTIONS;
+  const old=questionsOf(sheet);
+  if(sheet.submitted_at)return old;
+  const left=old.filter(function(q){return answerOf(sheet,q)!==null&&!QUESTIONS.some(function(x){return x.key===q.key;});});
+  return left.length?normalizeQuestions(QUESTIONS.concat(left)):QUESTIONS;
+}
+
+/* ===== 見える範囲 ===== */
+function canSeeAllStaff(){return !!ME&&FULL_VIEW_ROLES.includes(ME.position);}
+/* position の人が、自分より下の役職か（役職が未登録の人は見せない） */
+function isBelowMe(position){
+  const mine=RANK_ORDER.indexOf(ME.position),theirs=RANK_ORDER.indexOf(position||'');
+  return mine!==-1&&theirs!==-1&&theirs>mine;
+}
+/* その月に、そのスタッフのシート・面談記録・約束を見てよいか */
+function canSeeStaff(s,month){
+  if(!s||!canManage())return false;
+  if(canSeeAllStaff())return true;
+  if(!isBelowMe(s.position))return false;
+  const myStore=storeOf(ME,month);
+  return myStore==='両店'||storeOf(s,month)===myStore;
+}
+function canSeeRow(r){return canSeeAllStaff()||canSeeStaff(students.find(function(s){return s.id===r.student_id;}),r.month);}
+/* 店長・チーフの画面には、見えないスタッフのデータと⑨を最初から読み込まない */
+const MANAGER_SHEET_COLS='id,month,student_id,store,self_score,self_reason,good,trouble,worry,company_request,consult,workload,next_goal,submitted_at,updated_at,interviewer,interview_date,mgr_memo,mgr_issue,escalate,escalate_note,mgr_updated_at,extra,questions';
+function sheetCols(){return canSecret()?'*':MANAGER_SHEET_COLS;}
+function limitStaff(q,months){
+  if(canSeeAllStaff())return q;
+  return q.in('student_id',students.filter(function(s){return months.some(function(m){return canSeeStaff(s,m);});}).map(function(s){return s.id;}));
+}
+/* 「見られるのは…」の説明文を、本人の役職に合わせて作る */
+function viewersText(){
+  const mine=RANK_ORDER.indexOf(ME.position);
+  const above=MANAGE_ROLES.filter(function(p){return !FULL_VIEW_ROLES.includes(p)&&(mine===-1||RANK_ORDER.indexOf(p)<mine);});
+  return '見られるのは、あなたと、'+(above.length?'同じ店舗の'+above.join('・')+'、':'')+FULL_VIEW_ROLES.join('・')+'だけです。';
+}
 /* 今日の日付・今月（端末の日本時間。toISOStringはUTCになりズレるので使わない） */
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function thisMonth(){return todayStr().slice(0,7);}
@@ -259,56 +376,58 @@ function switchTab(name){
   if(name==='mine')loadMine();
   if(name==='manage')loadManageList();
   if(name==='analysis')loadAnalysis();
+  if(name==='edit')loadEdit();
 }
 function flash(id,text){const el=document.getElementById(id);el.textContent=text;clearTimeout(el._t);el._t=setTimeout(function(){el.textContent='';},3000);}
 
 /* ===== シートの入力欄・表示 ===== */
-function sheetFormHtml(prefix,sheet,showSecret){
-  sheet=sheet||{};
-  return QUESTIONS.filter(function(q){return !q.secret||showSecret;}).map(function(q){
+function sheetFormHtml(prefix,sheet,questions,showSecret){
+  return questions.filter(function(q){return !q.secret||showSecret;}).map(function(q){
     const id=prefix+'-'+q.key;
-    const head='<label for="'+id+'">'+esc(q.label)+'</label>'+(q.hint?'<div class="hint">'+esc(q.hint)+'</div>':'');
+    const head='<label for="'+id+'">'+esc(fullLabel(q))+'</label>'+(q.hint?'<div class="hint">'+esc(q.hint)+'</div>':'');
     if(q.type==='scale'){
-      const v=Number(sheet[q.key]||0);
-      return '<div class="field"><label>'+esc(q.label)+'</label><div class="scale">'
+      const v=Number(answerOf(sheet,q)||0);
+      return '<div class="field"><label>'+esc(fullLabel(q))+'</label>'+(q.hint?'<div class="hint">'+esc(q.hint)+'</div>':'')+'<div class="scale">'
         +[1,2,3,4,5].map(function(n){return '<label><input type="radio" name="'+id+'" value="'+n+'"'+(v===n?' checked':'')+'><span>'+n+'</span></label>';}).join('')
         +'</div><div class="scale-cap"><span>'+esc(q.cap[0])+'</span><span>'+esc(q.cap[1])+'</span></div></div>';
     }
-    return '<div class="field'+(q.secret?' secret':'')+'">'+head+'<textarea class="txt" id="'+id+'">'+esc(sheet[q.key]||'')+'</textarea></div>';
+    return '<div class="field'+(q.secret?' secret':'')+'">'+head+'<textarea class="txt" id="'+id+'">'+esc(answerOf(sheet,q)||'')+'</textarea></div>';
   }).join('');
 }
-function readSheetForm(prefix,showSecret){
-  const out={};
-  QUESTIONS.forEach(function(q){
-    if(q.secret&&!showSecret)return;
+function readSheetForm(prefix,questions,sheet){
+  const out={extra:Object.assign({},sheet&&sheet.extra)};
+  questions.forEach(function(q){
+    const box=isBuiltin(q.key)?out:out.extra;
     if(q.type==='scale'){
       const c=document.querySelector('input[name="'+prefix+'-'+q.key+'"]:checked');
-      out[q.key]=c?Number(c.value):null;
+      box[q.key]=c?Number(c.value):null;
     } else {
       const el=document.getElementById(prefix+'-'+q.key);
-      out[q.key]=el?el.value.trim():null;
+      box[q.key]=el?el.value.trim():null;
     }
   });
   return out;
 }
 function sheetReadHtml(sheet,showSecret){
-  return QUESTIONS.filter(function(q){return !q.secret||showSecret;}).map(function(q){
-    const v=sheet?sheet[q.key]:null;
-    const has=v!==null&&v!==undefined&&v!=='';
+  return questionsOf(sheet).filter(function(q){return !q.secret||showSecret;}).map(function(q){
+    const v=answerOf(sheet,q);
+    const has=v!==null;
     const txt=q.type==='scale'?(has?v+' / 5':'未回答'):(has?v:'（空欄）');
-    return '<div class="qa'+(q.secret?' secret':'')+'"><div class="qa-q">'+esc(q.label)+'</div><div class="qa-a'+(has?'':' empty')+'">'+esc(txt)+'</div></div>';
+    return '<div class="qa'+(q.secret?' secret':'')+'"><div class="qa-q">'+esc(fullLabel(q))+'</div><div class="qa-a'+(has?'':' empty')+'">'+esc(txt)+'</div></div>';
   }).join('');
 }
 
 /* ===== 自分のシート ===== */
-let mineSheet=null;
+let mineSheet=null,mineQuestions=[];
 async function loadMine(){
   const month=document.getElementById('mine-month').value;
-  const {data,error}=await sb.from('interview_sheets').select('*').eq('month',month).eq('student_id',ME.id).maybeSingle();
+  const [formError,{data,error:sheetError}]=await Promise.all([loadForm(),sb.from('interview_sheets').select('*').eq('month',month).eq('student_id',ME.id).maybeSingle()]);
+  const error=formError||sheetError;
   if(error){document.getElementById('mine-form').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
   mineSheet=data||null;
+  mineQuestions=questionsForInput(mineSheet);
   /* 本人は自分の⑨を書けて、あとから読み返せる */
-  document.getElementById('mine-form').innerHTML=sheetFormHtml('mine',mineSheet,true);
+  document.getElementById('mine-form').innerHTML=sheetFormHtml('mine',mineSheet,mineQuestions,true);
   const st=document.getElementById('mine-state');
   st.innerHTML=mineSheet&&mineSheet.submitted_at?'<span class="chip chip-ok">提出済み</span>':(mineSheet?'<span class="chip chip-no">下書き</span>':'<span class="chip chip-no">未記入</span>');
   const {data:acts}=await sb.from('interview_actions').select('*').eq('student_id',ME.id).neq('status','完了').order('due_date',{ascending:true});
@@ -320,7 +439,9 @@ async function loadMine(){
 }
 async function saveMine(submit){
   const month=document.getElementById('mine-month').value;
-  const vals=readSheetForm('mine',true);
+  if(!mineQuestions.length){flash('mine-status','読み込みが終わってから、もう一度押してください');return;}
+  const vals=readSheetForm('mine',mineQuestions,mineSheet);
+  vals.questions=packQuestions(mineQuestions);   /* 書いたときの質問も一緒に残す */
   const payload=Object.assign({month:month,student_id:ME.id,store:storeOf(ME,month),updated_at:new Date().toISOString()},vals);
   if(submit)payload.submitted_at=new Date().toISOString();
   const {error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'});
@@ -329,20 +450,20 @@ async function saveMine(submit){
   loadMine();
 }
 
-/* ===== アクション ===== */
-function isOverdue(a){return a.status!=='完了'&&a.due_date&&a.due_date<todayStr();}
+/* ===== 面談で決めたこと・約束したこと（interview_actions） ===== */
+function isDone(a){return a.status==='完了';}
+function isOverdue(a){return !isDone(a)&&a.due_date&&a.due_date<todayStr();}
+function dueHtml(a){return a.due_date?'<span class="'+(isOverdue(a)?'overdue':'')+'">'+esc(a.due_date)+'まで'+(isOverdue(a)?'（過ぎています）':'')+'</span>':'';}
 function actionReadHtml(a){
-  return '<div class="act"><div class="act-head"><span>担当：'+esc(a.owner||'—')+'</span>'
-    +'<span class="'+(isOverdue(a)?'overdue':'')+'">期限：'+esc(a.due_date||'なし')+(isOverdue(a)?'（過ぎています）':'')+'</span>'
-    +'<span class="chip '+(a.status==='完了'?'chip-ok':(a.status==='対応中'?'chip-warn':'chip-no'))+'">'+esc(a.status)+'</span></div>'
+  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span>'+dueHtml(a)+'</div>'
     +'<div class="act-task">'+esc(a.task)+'</div></div>';
 }
 function actionEditHtml(a){
-  return '<div class="act"><div class="act-head"><span>担当：'+esc(a.owner||'—')+'　'+esc(monthLabel(a.month))+'に決定</span>'
-    +'<span class="'+(isOverdue(a)?'overdue':'')+'">期限：'+esc(a.due_date||'なし')+'</span></div>'
+  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span>'+dueHtml(a)
+    +(isDone(a)?'<span class="chip chip-ok">できた</span>':'')+'</div>'
     +'<div class="act-task">'+esc(a.task)+'</div>'
     +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
-    +'<select class="sel" onchange="setActionStatus(\''+a.id+'\',this.value)">'+ACTION_STATUS.map(function(s){return '<option'+(a.status===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select>'
+    +'<button class="btn btn-outline btn-xs" onclick="setActionStatus(\''+a.id+'\',\''+(isDone(a)?'未着手':'完了')+'\')">'+(isDone(a)?'まだに戻す':'✓ できた')+'</button>'
     +'<button class="btn btn-red btn-xs" onclick="delAction(\''+a.id+'\')">削除</button></div></div>';
 }
 async function setActionStatus(id,status){
@@ -352,28 +473,19 @@ async function setActionStatus(id,status){
   if(mgOpenId)openDetail(mgOpenId);
 }
 async function delAction(id){
-  if(!confirm('このアクションを削除しますか？'))return;
+  if(!confirm('この約束を削除しますか？'))return;
   const {error}=await sb.from('interview_actions').delete().eq('id',id);
   if(error){alert('削除できませんでした：'+error.message);return;}
   mgActions=mgActions.filter(function(x){return x.id!==id;});
   if(mgOpenId)openDetail(mgOpenId);
 }
-async function addAction(sid){
-  const task=document.getElementById('na-task').value.trim();
-  if(!task){alert('アクションの内容を入れてください');return;}
-  const row={student_id:sid,month:mgMonth,owner:document.getElementById('na-owner').value,task:task,due_date:document.getElementById('na-due').value||null,status:'未着手'};
-  const {data,error}=await sb.from('interview_actions').insert(row).select().single();
-  if(error){alert('保存できませんでした：'+error.message);return;}
-  mgActions.push(data);
-  openDetail(sid);
-}
-
 /* ===== 面談（チーフ以上） ===== */
 function targetStaff(month,store){
   return students.filter(function(s){
     if(NOT_TARGET.includes(s.position))return false;
     const st=storeOf(s,month);
     if(!st||st==='未配属')return false;
+    if(!canSeeStaff(s,month))return false;
     return store==='all'||st===store;
   }).sort(function(a,b){return posIdx(a.position)-posIdx(b.position);});
 }
@@ -384,10 +496,12 @@ async function loadManageList(){
   document.getElementById('mg-list').style.display='';
   document.getElementById('mg-summary').style.display='';
   mgOpenId=null;
-  const [r1,r2]=await Promise.all([
-    sb.from('interview_sheets').select('*').eq('month',mgMonth),
-    sb.from('interview_actions').select('*').order('due_date',{ascending:true})
+  const [formError,r1,r2]=await Promise.all([
+    loadForm(),
+    limitStaff(sb.from('interview_sheets').select(sheetCols()).eq('month',mgMonth),[mgMonth]),
+    limitStaff(sb.from('interview_actions').select('*'),[mgMonth]).order('due_date',{ascending:true})
   ]);
+  if(formError&&!r1.error)r1.error=formError;
   if(r1.error){document.getElementById('mg-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(r1.error.message)+'</div>';return;}
   mgSheets=r1.data||[];mgActions=r2.data||[];
   const list=targetStaff(mgMonth,store);
@@ -401,19 +515,19 @@ async function loadManageList(){
     return '<div class="staff-row" onclick="openDetail(\''+s.id+'\')"><div><b>'+esc(s.name)+'</b><span class="pos">'+esc(s.position||'')+'・'+esc(storeLabel(storeOf(s,mgMonth)))+'</span></div><div>'
       +(submitted?'<span class="chip chip-ok">シート提出</span>':'<span class="chip chip-no">シート未提出</span>')
       +(met?'<span class="chip chip-ok">面談済み</span>':'<span class="chip chip-no">面談まだ</span>')
-      +(sh&&sh.escalate?'<span class="chip chip-warn">代表へ</span>':'')
+      +(sh&&sh.escalate?'<span class="chip chip-warn">上の判断待ち</span>':'')
       +(over?'<span class="chip chip-warn">期限切れ'+over+'</span>':'')
       +'</div></div>';
   }).join(''):'<div class="empty-msg">対象スタッフがいません</div>';
   document.getElementById('mg-summary').textContent=list.length?monthLabel(mgMonth)+'　シート提出 '+sub+' / '+list.length+'人　面談済み '+done+' / '+list.length+'人':'';
 }
 function openDetail(sid){
-  /* アクションを追加・変更して描き直すとき、保存前に書いていた面談記録が消えないよう残しておく */
-  const keepIds=['mg-interviewer','mg-date','mg-memo','mg-issue','mg-escalate-note','na-owner','na-due'];
+  if(!canSeeStaff(students.find(function(x){return x.id===sid;}),mgMonth))return;
+  /* 保存や「できた」で描き直すとき、書きかけの面談記録が消えないよう残しておく */
+  const keepIds=['mg-interviewer','mg-date','mg-memo','mg-issue','mg-escalate-note','na-task','na-due'];
   const kept={};
   if(mgOpenId===sid&&document.getElementById('mg-detail').style.display!=='none'){
     keepIds.forEach(function(id){const el=document.getElementById(id);if(el)kept[id]=el.value;});
-    const ec=document.getElementById('mg-escalate');if(ec)kept.esc=ec.checked;
   }
   mgOpenId=sid;
   const s=students.find(function(x){return x.id===sid;})||{};
@@ -423,25 +537,22 @@ function openDetail(sid){
   const carried=acts.filter(function(a){return a.month<mgMonth&&a.status!=='完了';});
   const ivOpts=students.filter(function(x){return INTERVIEWER_ORDER.includes(x.position);})
     .sort(function(a,b){return INTERVIEWER_ORDER.indexOf(a.position)-INTERVIEWER_ORDER.indexOf(b.position);})
-    .map(function(x){return '<option value="'+esc(x.name)+'"'+(sh&&sh.interviewer===x.name?' selected':'')+'>'+esc(x.name)+'（'+esc(x.position)+'）</option>';}).join('');
+    .map(function(x){return '<option value="'+esc(x.name)+'"'+((sh&&sh.interviewer||ME.name)===x.name?' selected':'')+'>'+esc(x.name)+'（'+esc(x.position)+'）</option>';}).join('');
   const html='<div class="save-row" style="justify-content:flex-start;margin-bottom:10px"><button class="btn btn-outline btn-sm" onclick="loadManageList()">← 一覧にもどる</button></div>'
     +'<div class="card"><div class="card-title">'+esc(s.name)+'（'+esc(s.position||'')+'）'+esc(monthLabel(mgMonth))+'の面談前シート</div>'
-    +(sh&&(sh.submitted_at||sh.updated_at)?sheetReadHtml(sh,canSecret()):'<div class="empty-msg">まだ記入されていません</div>')+'</div>'
-    +(carried.length?'<div class="card"><div class="card-title">前回までのアクション（未完了）</div>'+carried.map(actionEditHtml).join('')+'</div>':'')
+    +(sh&&(sh.submitted_at||sh.updated_at)?sheetReadHtml(sh,canSecret()):'<div class="empty-msg">まだ記入されていません</div><details><summary>シートの質問を見る</summary>'+QUESTIONS.filter(function(q){return !q.secret||canSecret();}).map(function(q){return '<div class="list-item">'+esc(fullLabel(q))+(q.hint?'\n<small>'+esc(q.hint)+'</small>':'')+'</div>';}).join('')+'</details>')+'</div>'
+    +(carried.length?'<div class="card"><div class="card-title">前回までの約束（まだのもの）</div>'+carried.map(actionEditHtml).join('')+'</div>':'')
     +'<div class="card"><div class="card-title">面談記録（面談する人が記入）</div>'
     +'<div class="grid2"><div class="field"><label>面談担当者</label><select class="sel" id="mg-interviewer" style="width:100%"><option value="">選ぶ</option>'+ivOpts+'</select></div>'
-    +'<div class="field"><label>面談日</label><input type="date" class="inp" id="mg-date" value="'+esc(sh&&sh.interview_date||'')+'"></div></div>'
+    +'<div class="field"><label>面談日</label><input type="date" class="inp" id="mg-date" value="'+esc(sh&&sh.interview_date||todayStr())+'"></div></div>'
     +'<div class="field"><label>面談で話したこと</label><div class="hint">シートの内容への返事や、本人が話したこと</div><textarea class="txt" id="mg-memo">'+esc(sh&&sh.mgr_memo||'')+'</textarea></div>'
     +'<div class="field"><label>面談した人から見た本人の課題</label><textarea class="txt" id="mg-issue">'+esc(sh&&sh.mgr_issue||'')+'</textarea></div>'
-    +'<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="mg-escalate" style="width:20px;height:20px"'+(sh&&sh.escalate?' checked':'')+'> 代表に上げる（会社として対応が必要）</label>'
-    +'<textarea class="txt" id="mg-escalate-note" placeholder="何を代表に判断・対応してほしいか">'+esc(sh&&sh.escalate_note||'')+'</textarea></div>'
-    +'<div class="save-row"><button class="btn btn-dark" onclick="saveManage(\''+sid+'\')">面談記録を保存</button></div><div class="status" id="mg-status"></div></div>'
-    +'<div class="card"><div class="card-title">今回決めたアクション</div>'
-    +(thisActs.length?thisActs.map(actionEditHtml).join(''):'<div class="empty-msg" style="padding:10px">まだありません</div>')
-    +'<div class="grid2" style="margin-top:10px"><div class="field"><label>担当</label><select class="sel" id="na-owner" style="width:100%">'+ACTION_OWNERS.map(function(o){return '<option>'+o+'</option>';}).join('')+'</select></div>'
-    +'<div class="field"><label>期限</label><input type="date" class="inp" id="na-due"></div></div>'
-    +'<div class="field"><label>何をするか</label><textarea class="txt" id="na-task" placeholder="例：カラーの練習を週2回、閉店後に30分。店長がチェック"></textarea></div>'
-    +'<div class="save-row"><button class="btn btn-gold" onclick="addAction(\''+sid+'\')">アクションを追加</button></div></div>';
+    +'<div class="field"><label>上の判断に任せること（あれば）</label><div class="hint">自分では決められないこと、会社として決めてほしいこと。書くと、一覧に「上の判断待ち」の印が付きます</div><textarea class="txt" id="mg-escalate-note">'+esc(sh&&sh.escalate_note||'')+'</textarea></div>'
+    +'<div class="field"><label>面談で本人と決めたこと・約束したこと</label><div class="hint">本人がすることも、こちらがすることも、まとめて書いて大丈夫です。本人の画面にも表示されます</div>'
+    +thisActs.map(actionEditHtml).join('')
+    +'<textarea class="txt" id="na-task" placeholder="例：カラーの練習を週2回、閉店後に30分する。店長は毎週金曜にチェックする"></textarea></div>'
+    +'<div class="field"><label>いつまでに（なくてもOK）</label><input type="date" class="inp" id="na-due"></div>'
+    +'<div class="save-row"><button class="btn btn-dark" id="mg-save-btn" onclick="saveManage(\''+sid+'\')">面談記録を保存</button></div><div class="status" id="mg-status"></div></div>';
   const d=document.getElementById('mg-detail');
   const restoring=Object.keys(kept).length>0;
   d.innerHTML=html;d.style.display='';
@@ -449,22 +560,33 @@ function openDetail(sid){
   document.getElementById('mg-summary').style.display='none';
   if(restoring){
     keepIds.forEach(function(id){const el=document.getElementById(id);if(el&&kept[id]!==undefined)el.value=kept[id];});
-    document.getElementById('mg-escalate').checked=!!kept.esc;
   } else window.scrollTo(0,0);
 }
 async function saveManage(sid){
   const s=students.find(function(x){return x.id===sid;})||{};
+  if(!canSeeStaff(s,mgMonth))return;
   const payload={month:mgMonth,student_id:sid,store:storeOf(s,mgMonth),
     interviewer:document.getElementById('mg-interviewer').value||null,
     interview_date:document.getElementById('mg-date').value||null,
     mgr_memo:document.getElementById('mg-memo').value.trim(),
     mgr_issue:document.getElementById('mg-issue').value.trim(),
-    escalate:document.getElementById('mg-escalate').checked,
+    escalate:!!document.getElementById('mg-escalate-note').value.trim(),
     escalate_note:document.getElementById('mg-escalate-note').value.trim(),
     mgr_updated_at:new Date().toISOString()};
-  const {data,error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'}).select().single();
-  if(error){flash('mg-status','保存できませんでした：'+error.message);return;}
+  /* 二度押しで同じ約束が2つ入らないよう、保存が終わるまでボタンを止める */
+  const btn=document.getElementById('mg-save-btn');btn.disabled=true;
+  const task=document.getElementById('na-task').value.trim(),due=document.getElementById('na-due').value||null;
+  const {data,error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'}).select(sheetCols()).single();
+  if(error){btn.disabled=false;flash('mg-status','保存できませんでした：'+error.message);return;}
   mgSheets=mgSheets.filter(function(x){return x.student_id!==sid;});mgSheets.push(data);
+  if(task){
+    const r=await sb.from('interview_actions').insert({student_id:sid,month:payload.month,task:task,due_date:due,status:'未着手'}).select().single();
+    if(r.error){btn.disabled=false;flash('mg-status','面談記録は保存しましたが、約束を保存できませんでした：'+r.error.message);return;}
+    mgActions.push(r.data);
+  }
+  if(mgOpenId!==sid)return;   /* 保存中に一覧へ戻ったときは、開き直さない */
+  if(task){document.getElementById('na-task').value='';document.getElementById('na-due').value='';}
+  openDetail(sid);
   flash('mg-status','保存しました');
 }
 
@@ -475,16 +597,24 @@ async function loadAnalysis(){
   const from=addMonth(to,-(n-1));
   const store=document.getElementById('an-store').value;
   const trendFrom=addMonth(to,-5);
-  const [r1,r2,r3]=await Promise.all([
-    sb.from('interview_sheets').select('*').gte('month',trendFrom<from?trendFrom:from).lte('month',to),
-    sb.from('interview_actions').select('*'),
-    sb.from('interview_analyses').select('*').order('created_at',{ascending:false}).limit(20)
+  /* 保存した分析には見えない人の内容が入っていることがあるので、店長・チーフには自分が保存したものだけ出す */
+  const anMonths=[];
+  for(let m=trendFrom<from?trendFrom:from;m<=to;m=addMonth(m,1))anMonths.push(m);
+  let anQuery=sb.from('interview_analyses').select('*');
+  if(!canSeeAllStaff())anQuery=anQuery.eq('created_by',ME.name||'');
+  const [formError,r1,r2,r3]=await Promise.all([
+    loadForm(),
+    limitStaff(sb.from('interview_sheets').select(sheetCols()).gte('month',trendFrom<from?trendFrom:from).lte('month',to),anMonths),
+    limitStaff(sb.from('interview_actions').select('*'),anMonths),
+    anQuery.order('created_at',{ascending:false}).limit(20)
   ]);
+  if(formError&&!r1.error)r1.error=formError;
   if(r1.error){document.getElementById('an-lists').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(r1.error.message)+'</div>';return;}
   const inStore=function(r){return store==='all'||r.store===store;};
-  const all=(r1.data||[]).filter(inStore);
+  const all=(r1.data||[]).filter(inStore).filter(canSeeRow);
   const period=all.filter(function(r){return r.month>=from&&r.month<=to;});
   const acts=(r2.data||[]).filter(function(a){
+    if(!canSeeRow(a))return false;
     const s=students.find(function(x){return x.id===a.student_id;});
     return store==='all'||(s&&storeOf(s,a.month)===store);
   });
@@ -504,7 +634,7 @@ async function loadAnalysis(){
     +'<div><small>面談実施</small><b>'+met+'</b><span>対象 '+targets+'人分中</span></div>'
     +'<div><small>自己評価の平均</small><b>'+(sc==null?'—':sc.toFixed(1))+'</b><span>5点満点</span></div>'
     +'<div><small>負担感の平均</small><b>'+(ld==null?'—':ld.toFixed(1))+'</b><span>5がいちばんきつい</span></div>'
-    +'<div><small>未完了のアクション</small><b>'+openActs.length+'</b><span>うち期限切れ '+over+'</span></div>';
+    +'<div><small>まだの約束</small><b>'+openActs.length+'</b><span>うち期限切れ '+over+'</span></div>';
 
   /* 月ごとの推移 */
   const trend=function(k){
@@ -518,27 +648,44 @@ async function loadAnalysis(){
   document.getElementById('an-trend-score').innerHTML=trend('self_score');
   document.getElementById('an-trend-load').innerHTML=trend('workload');
 
-  /* 内容の一覧 */
-  const block=function(title,key,extra){
-    const items=period.filter(function(r){return r[key];});
-    return '<div class="card"><details'+(extra?' open':'')+'><summary>'+esc(title)+'（'+items.length+'件）</summary>'
-      +(items.length?items.map(function(r){return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・'+Number(r.month.slice(5))+'月</small>\n'+esc(r[key])+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+  /* 内容の一覧。質問の文が変わっていたら、答えは書いたときの質問の下に分けて出す */
+  const block=function(title,items,open,note){
+    return '<div class="card"><details'+(open?' open':'')+'><summary>'+esc(title)+'（'+items.length+'件'+(note||'')+'）</summary>'
+      +(items.length?items.map(function(it){const r=it.row;return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・'+Number(r.month.slice(5))+'月</small>\n'+esc(it.text)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
       +'</details></div>';
   };
+  const groups=[];
+  const groupOf=function(q,isOld){
+    let g=groups.find(function(x){return x.q.key===q.key&&x.q.label===q.label;});
+    if(!g){g={q:q,old:isOld,items:[],nums:[]};groups.push(g);}
+    return g;
+  };
+  /* 点数2つは上のグラフで、⑨は面談タブで見るので、ここには出さない */
+  const listed=function(q){return !q.secret&&q.key!=='self_score'&&q.key!=='workload';};
+  QUESTIONS.filter(listed).forEach(function(q){groupOf(q,false);});
+  period.forEach(function(r){
+    questionsOf(r).filter(listed).forEach(function(q){
+      const v=answerOf(r,q);
+      if(v===null)return;
+      const g=groupOf(q,true);
+      if(q.type==='scale')g.nums.push(Number(v));
+      g.items.push({row:r,text:q.type==='scale'?v+' / 5':v});
+    });
+  });
+  const questionBlocks=groups.map(function(g){
+    const mean=g.nums.length?'・平均 '+(g.nums.reduce(function(a,b){return a+b;},0)/g.nums.length).toFixed(1):'';
+    return block((g.old?'以前の質問：':'')+g.q.label,g.items,g.q.key==='company_request'||g.q.key==='worry',mean);
+  }).join('');
   const escal=period.filter(function(r){return r.escalate;});
   document.getElementById('an-lists').innerHTML=
-    '<div class="card"><details open><summary>代表に上げる事項（'+escal.length+'件）</summary>'
+    '<div class="card"><details open><summary>上の判断に任せること（'+escal.length+'件）</summary>'
     +(escal.length?escal.map(function(r){return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・担当 '+esc(r.interviewer||'—')+'</small>\n'+esc(r.escalate_note||'（内容なし）')+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
     +'</details></div>'
-    +'<div class="card"><details open><summary>未完了のアクション（'+openActs.length+'件）</summary>'
-    +(openActs.length?openActs.map(function(a){return '<div class="list-item"><small>'+esc(nameOf(a.student_id))+'・担当 '+esc(a.owner)+'・<span class="'+(isOverdue(a)?'overdue':'')+'">期限 '+esc(a.due_date||'なし')+'</span>・'+esc(a.status)+'</small>\n'+esc(a.task)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+    +'<div class="card"><details open><summary>面談で約束したこと・まだのもの（'+openActs.length+'件）</summary>'
+    +(openActs.length?openActs.map(function(a){return '<div class="list-item"><small>'+esc(nameOf(a.student_id))+'・'+Number(a.month.slice(5))+'月の面談　'+dueHtml(a)+'</small>\n'+esc(a.task)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
     +'</details></div>'
-    +block('会社・お店にこうしてほしいこと','company_request',true)
-    +block('今いちばん悩んでいること','worry',true)
-    +block('仕事で困っていること','trouble')
-    +block('相談したいこと・手伝ってほしいこと','consult')
-    +block('面談した人から見た課題','mgr_issue')
-    +block('今月うまくいったこと','good');
+    +questionBlocks
+    +block('面談した人から見た課題',period.filter(function(r){return r.mgr_issue;}).map(function(r){return {row:r,text:r.mgr_issue};}));
 
   /* 保存済みの分析 */
   const hist=(r3.data||[]);
@@ -558,34 +705,34 @@ function buildAIText(){
   };
   const storeName=anData.store==='all'?'ailes・soleilの全体':storeLabel(anData.store);
   let t='あなたは美容室グループ（ailes group。店舗はailesとsoleilの2店）の組織づくりを支援するコンサルタントです。\n'
-    +'以下は'+periodLabel()+'の'+storeName+'のスタッフの「面談前シート」（本人が記入）と「面談記録」（店長・チーフ・代表が記入）、アクションの進み具合です。\n'
-    +'点数はどちらも5段階です。自己評価は5がいちばん良く、負担感は5がいちばんきついです。\n\n'
+    +'以下は'+periodLabel()+'の'+storeName+'のスタッフの「面談前シート」（本人が記入）と「面談記録」（店長・チーフ・代表が記入）、面談で約束したことの進み具合です。\n'
+    +'点数の質問は1〜5で、意味はそれぞれの答えの横に書いてあります。\n\n'
     +'次の順番で、経営者がすぐ動ける形で分析してください。\n'
     +'1. まず取り掛かるべきこと（優先順に3つ。理由と、誰が・何を・いつまでにやるか）\n'
     +'2. 店舗ごとの課題（ailes／soleilそれぞれ）\n'
     +'3. 会社全体の課題\n'
     +'4. 悩み・要望から見える根本の問題（複数の人に共通すること、制度や仕組みに原因がありそうなこと）\n'
     +'5. 個別にフォローが必要な人と、その理由・声かけの例\n'
-    +'6. アクションの進み具合から見える問題（期限切れ・放置されているもの）\n'
+    +'6. 約束の進み具合から見える問題（期限切れ・放置されているもの）\n'
     +'データから言えることと推測は分けて書き、書かれていないことは断定しないでください。\n\n=== データ ===\n';
   const rows=anData.rows.slice().sort(function(a,b){return a.store<b.store?-1:a.store>b.store?1:(a.month<b.month?-1:1);});
   rows.forEach(function(r){
     const s=students.find(function(x){return x.id===r.student_id;})||{};
     t+='\n【'+label(r.student_id)+'／'+(s.position||'')+'／'+storeLabel(r.store)+'／'+monthLabel(r.month)+'】\n';
-    QUESTIONS.forEach(function(q){
+    questionsOf(r).forEach(function(q){
       if(q.secret&&!withSecret)return;
-      const v=r[q.key];
-      if(v===null||v===undefined||v==='')return;
-      t+=q.label.replace(/^[　\s]+/,'')+'：'+v+'\n';
+      const v=answerOf(r,q);
+      if(v===null)return;
+      t+=fullLabel(q).trim()+'：'+v+(q.type==='scale'?'（1〜5'+(q.cap[0]||q.cap[1]?'。'+q.cap.filter(Boolean).join('、'):'')+'）':'')+'\n';
     });
     if(r.mgr_memo)t+='［面談で話したこと］'+r.mgr_memo+'\n';
     if(r.mgr_issue)t+='［面談した人から見た課題］'+r.mgr_issue+'\n';
-    if(r.escalate)t+='［代表に上げる事項］'+(r.escalate_note||'')+'\n';
+    if(r.escalate)t+='［上の判断に任せること］'+(r.escalate_note||'')+'\n';
   });
   const acts=anData.acts.filter(function(a){return a.month<=anData.to&&(a.month>=anData.from||a.status!=='完了');});
   if(acts.length){
-    t+='\n=== アクション ===\n';
-    acts.forEach(function(a){t+='・'+label(a.student_id)+'／担当 '+a.owner+'／期限 '+(a.due_date||'なし')+(isOverdue(a)?'（期限切れ）':'')+'／'+a.status+'：'+a.task+'\n';});
+    t+='\n=== 面談で本人と決めたこと・約束したこと ===\n';
+    acts.forEach(function(a){t+='・'+label(a.student_id)+'／'+(a.due_date?a.due_date+'まで'+(isOverdue(a)?'（期限切れ）':'')+'／':'')+(isDone(a)?'できた':'まだ')+'：'+a.task+'\n';});
   }
   if(!rows.length)t+='\n（この期間のシート・面談記録はありません）\n';
   return t;
@@ -609,8 +756,123 @@ async function saveAnalysis(){
   loadAnalysis();
 }
 
+/* ===== 面談シート編集（チーフ以上） ===== */
+let ED=null;   /* {baseId:読み込んだ版のid, list:編集中の質問, dirty:保存していない変更があるか} */
+function latestId(){return formVersions.length?formVersions[0].id:null;}
+function edStart(list,dirty){
+  ED={baseId:latestId(),list:list.map(function(q){return Object.assign({},q,q.cap?{cap:q.cap.slice()}:{});}),dirty:!!dirty};
+  edRender();
+}
+async function loadEdit(){
+  if(!canManage())return;
+  if(ED&&ED.dirty){edRender();return;}   /* 書きかけは、ほかのタブを見て戻っても残す */
+  const error=await loadForm();
+  const ok=!error;
+  ['ed-add','ed-secret','ed-save-card'].forEach(function(id){document.getElementById(id).style.display=ok?'':'none';});
+  if(!ok){document.getElementById('ed-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
+  edStart(QUESTIONS,false);
+}
+function edNote(q){
+  if(q.key==='self_score')return '分析の「自己評価の平均」に使う点数です。5が良い、の向きは変えないでください。';
+  if(q.key==='workload')return '分析の「負担感の平均」に使う点数です。5がきつい、の向きは変えないでください。';
+  return '';
+}
+function edCard(q,i,count){
+  const field=function(name,value,place){return '<input class="inp" value="'+esc(value)+'" placeholder="'+esc(place)+'" maxlength="100" oninput="edSet('+i+',\''+name+'\',this.value)" aria-label="'+esc(place)+'" style="margin-top:6px">';};
+  return '<div class="card"><div class="act-head" style="margin-bottom:6px"><b style="color:var(--gold);font-size:15px">'+esc(q.no.trim()||'（点数の続き）')+'</b><span>'+(q.type==='scale'?'1〜5で答える':'文章で答える')+'</span></div>'
+    +'<textarea class="txt" style="min-height:52px" maxlength="200" placeholder="質問の文" aria-label="質問の文" oninput="edSet('+i+',\'label\',this.value)">'+esc(q.label)+'</textarea>'
+    +field('hint',q.hint||'','補足の説明（なくてもOK）')
+    +(q.type==='scale'?'<div class="grid2" style="gap:0 10px">'+field('cap0',q.cap[0],'1の意味（例：1 全然だめ）')+field('cap1',q.cap[1],'5の意味（例：5 とても良い）')+'</div>':'')
+    +(edNote(q)?'<div class="hint" style="font-size:11.5px;color:var(--mid);margin-top:6px">'+edNote(q)+'</div>':'')
+    +(q.secret?'':'<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-outline btn-sm" onclick="edMove('+i+',-1)"'+(i===0?' disabled style="opacity:.35"':'')+'>↑ 上へ</button>'
+      +'<button class="btn btn-outline btn-sm" onclick="edMove('+i+',1)"'+(i>=count-1?' disabled style="opacity:.35"':'')+'>↓ 下へ</button>'
+      +'<button class="btn btn-red btn-sm" style="margin-left:auto" onclick="edRemove('+i+')">外す</button></div>')
+    +'</div>';
+}
+function edRender(){
+  /* 並びが変わるたびに番号をつけ直す（書きかけの文はそのまま） */
+  const numbered=normalizeQuestions(ED.list);
+  ED.list.forEach(function(q){const n=numbered.find(function(x){return x.key===q.key;});q.no=n?n.no:'';});
+  const last=ED.list.length-1,secret=ED.list[last];
+  document.getElementById('ed-list').innerHTML=ED.list.slice(0,last).map(function(q,i){return edCard(q,i,last);}).join('');
+  document.getElementById('ed-secret').innerHTML='<div style="font-size:12px;color:var(--mid);margin-bottom:6px">次の質問の答えは、代表と管理者だけが読めます。必ず最後に入り、外せません。'+(canSecret()?'':'文を直せるのも代表と管理者だけです。')+'</div>'
+    +(canSecret()?edCard(secret,last,last):'<div class="card secret"><div class="qa-q">'+esc(fullLabel(secret))+'</div><div class="qa-a">'+esc(secret.hint||'')+'</div></div>');
+  edState();edPreview();
+  document.getElementById('ed-history').innerHTML=(formVersions.length?formVersions.map(function(v,i){
+    const d=new Date(v.created_at);
+    return '<div class="list-item" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+'　'+esc(v.created_by||'')+(i===0?'（今の質問）':'')+'</span>'
+      +(i===0?'':'<button class="btn btn-outline btn-xs" onclick="edRestore('+i+')">この質問に戻す</button>')+'</div>';
+  }).join(''):'')
+    +'<div class="list-item" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>最初の質問'+(formVersions.length?'':'（今の質問）')+'</span>'+(formVersions.length?'<button class="btn btn-outline btn-xs" onclick="edRestore(-1)">この質問に戻す</button>':'')+'</div>';
+}
+function edState(){const el=document.getElementById('ed-status');clearTimeout(el._t);el.textContent=ED.dirty?'まだ保存していません':'';}
+function edPreview(){
+  if(!ED||!document.getElementById('ed-preview-box').open)return;
+  document.getElementById('ed-preview').innerHTML=sheetFormHtml('pv',null,normalizeQuestions(ED.list),true);
+}
+function edSet(i,name,value){
+  const q=ED.list[i];
+  if(!q||(q.secret&&!canSecret()))return;
+  if(name==='cap0')q.cap[0]=value;else if(name==='cap1')q.cap[1]=value;else q[name]=value;
+  ED.dirty=true;edState();edPreview();
+}
+function edMove(i,delta){
+  const j=i+delta,last=ED.list.length-1;
+  if(i<0||j<0||i>=last||j>=last)return;
+  const q=ED.list[i];ED.list[i]=ED.list[j];ED.list[j]=q;
+  ED.dirty=true;edRender();
+}
+function edRemove(i){
+  if(i<0||i>=ED.list.length-1)return;
+  ED.list.splice(i,1);ED.dirty=true;edRender();
+}
+function edAdd(type){
+  if(ED.list.length>=MAX_QUESTIONS){alert('質問は'+MAX_QUESTIONS+'個までです');return;}
+  const q={key:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:type,label:'',hint:''};
+  if(type==='scale')q.cap=['',''];
+  ED.list.splice(ED.list.length-1,0,q);ED.dirty=true;edRender();
+  const cards=document.querySelectorAll('#ed-list .card');
+  cards[cards.length-1].querySelector('textarea').focus();
+}
+function edRestore(i){
+  if(ED.dirty&&!confirm('保存していない変更は消えます。よろしいですか？'))return;
+  const list=normalizeQuestions(i<0?DEFAULT_QUESTIONS:formVersions[i].questions);
+  /* ⑨の文は代表と管理者だけが変えられるので、店長・チーフが戻しても今のままにする */
+  if(!canSecret())list[list.length-1]=QUESTIONS[QUESTIONS.length-1];
+  edStart(list,true);
+  document.getElementById('ed-status').textContent='読み込みました。「この内容で保存」を押すと切り替わります';
+  document.getElementById('ed-list').scrollIntoView();
+}
+function edCancel(){
+  if(ED&&ED.dirty&&!confirm('保存していない変更を取り消しますか？'))return;
+  ED=null;loadEdit();
+}
+async function edSave(){
+  if(!canManage()||!ED)return;
+  if(!ED.dirty){flash('ed-status','変更はありません');return;}
+  if(ED.list.length<2){flash('ed-status','質問を1つ以上入れてください');return;}
+  if(ED.list.some(function(q){return !cleanLabel(q.label);})){flash('ed-status','質問の文が空のところがあります');return;}
+  const btn=document.getElementById('ed-save-btn');btn.disabled=true;
+  try{
+    /* 開いているあいだに、ほかの人が直していないか確かめる */
+    const loadError=await loadForm();
+    if(loadError){flash('ed-status','保存できませんでした：'+loadError.message);return;}
+    if(latestId()!==ED.baseId){
+      const who=formVersions[0].created_by||'ほかの人';
+      if(!confirm(who+'さんが先に質問を変えています。このまま保存すると、あなたの内容に置きかわります。保存しますか？'))return;
+    }
+    const list=ED.list.slice();
+    if(!canSecret())list[list.length-1]=QUESTIONS[QUESTIONS.length-1];
+    const {error}=await sb.from('interview_forms').insert({questions:packQuestions(list),created_by:ME.name||''});
+    if(error){flash('ed-status','保存できませんでした：'+error.message);return;}
+    ED=null;
+    await loadEdit();
+    flash('ed-status','保存しました');
+  }finally{btn.disabled=false;}
+}
+
 /* ボタンから呼ぶ関数 */
-Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,addAction,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis});
+Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis,edSet,edMove,edRemove,edAdd,edRestore,edCancel,edSave,edPreview});
 
 /* ===== 起動 ===== */
 (async function(){
@@ -625,9 +887,19 @@ Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDe
   document.getElementById('app-wrap').style.display='block';
   fillMonthSel('mine-month');fillMonthSel('mg-month');fillMonthSel('an-month');
   if(canManage()){
-    document.querySelectorAll('.tab-btn[data-tab="manage"],.tab-btn[data-tab="analysis"]').forEach(function(b){b.style.display='';});
+    document.querySelectorAll('.tab-btn[data-tab="manage"],.tab-btn[data-tab="analysis"],.tab-btn[data-tab="edit"]').forEach(function(b){b.style.display='';});
     if(canSecret())document.getElementById('an-secret-wrap').style.display='flex';
+    /* 店長・チーフは自分の店舗に固定（店舗の選択は出さない） */
+    const myStore=storeOf(ME,thisMonth());
+    if(!canSeeAllStaff()&&myStore!=='両店'){
+      ['mg-store','an-store'].forEach(function(id){
+        const el=document.getElementById(id);
+        if(![...el.options].some(function(o){return o.value===myStore;}))el.add(new Option(storeLabel(myStore),myStore));
+        el.value=myStore;el.style.display='none';
+      });
+    }
   }
+  document.getElementById('mine-viewers').textContent=viewersText();
   /* 代表・管理者は面談を受けないので、最初から面談タブを開く */
   if(NOT_TARGET.includes(ME.position)){
     document.querySelector('.tab-btn[data-tab="mine"]').style.display='none';
