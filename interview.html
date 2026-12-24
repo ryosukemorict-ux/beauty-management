@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>面談シート | ailes group</title>
+<title>面談 | ailes group</title>
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="ailes group">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assignment-history.js"></script>
+<script src="assignment-history.js?v=2"></script>
 <style>
 :root{
   --cream:#faf6f0;--gold:#c9a96e;--gold-light:#e8d5b0;--dark:#1a1410;
@@ -72,7 +72,6 @@ input[type="date"].inp{-webkit-appearance:none;appearance:none;display:block;min
 .act{background:#fdfaf6;border:1px solid var(--gold-light);border-radius:10px;padding:10px;margin-bottom:8px;}
 .act-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--mid);}
 .act-task{font-size:13.5px;margin:4px 0;white-space:pre-wrap;}
-.overdue{color:var(--red);font-weight:700;}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 @media(max-width:600px){.grid2{grid-template-columns:1fr;}}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;}
@@ -115,9 +114,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
 </head>
 <body>
 <div class="top-bar">
-  <a class="back-link" href="meeting.html">← 会議報告</a>
-  <div class="top-bar-title">📝 面談シート</div>
-  <div style="width:60px"></div>
+  <div class="top-bar-title" style="margin:0 auto">💬 面談</div>
 </div>
 
 <div class="wrap" id="app-wrap" style="display:none">
@@ -126,6 +123,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     <button class="tab-btn" data-tab="manage" onclick="switchTab('manage')" style="display:none">💬 面談</button>
     <button class="tab-btn" data-tab="analysis" onclick="switchTab('analysis')" style="display:none">📊 分析</button>
     <button class="tab-btn" data-tab="edit" onclick="switchTab('edit')" style="display:none">🛠 面談シート編集</button>
+    <button class="tab-btn" data-tab="past" onclick="switchTab('past')" style="display:none">🗂 過去の面談報告</button>
   </div>
 
   <!-- ===== 自分のシート（全スタッフ） ===== -->
@@ -207,6 +205,20 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0;}
     <div id="an-lists"></div>
   </div>
 
+  <!-- ===== 過去の面談報告（チーフ以上・見るだけ。データは staff_interviews） ===== -->
+  <div class="panel" id="panel-past">
+    <div class="filter-row">
+      <select class="sel" id="past-store" onchange="drawPast()">
+        <option value="all">全体</option>
+        <option value="エルズ">ailes</option>
+        <option value="soleil">soleil</option>
+      </select>
+      <select class="sel" id="past-name" onchange="drawPast()"><option value="">全員</option></select>
+    </div>
+    <div style="font-size:12.5px;color:var(--mid);margin-bottom:10px">会議報告の「面談報告」に書かれていた記録です。見るだけの画面で、新しい記録は「面談」に書きます。</div>
+    <div id="past-list"></div>
+  </div>
+
   <!-- ===== 面談シート編集（チーフ以上） ===== -->
   <div class="panel" id="panel-edit">
     <div class="card" style="font-size:12.5px;color:var(--mid);line-height:1.8">スタッフが面談前に書くシートの質問を直せます。<b>ailes・soleil共通で、全員のシートが変わります。</b><br>保存すると、まだ提出していないシートから新しい質問になります。提出済みのシートは、当時の質問のまま残ります。<br>人事評価の項目と達成率は、シートの上に自動で出るので、質問に入れなくて大丈夫です。</div>
@@ -275,7 +287,7 @@ const MAX_QUESTIONS=20;
 const BUILTIN_TYPES={};
 LEGACY_QUESTIONS.forEach(function(q){BUILTIN_TYPES[q.key]=q.type;});
 
-let ME=null,students=[],assignHistory=[];
+let ME=null,allStudents=[],students=[],assignHistory=[];
 let mgSheets=[],mgActions=[],mgMonth='',mgOpenId=null;
 let anData=null;
 let formVersions=[],QUESTIONS=[];
@@ -409,6 +421,7 @@ function switchTab(name){
   if(name==='manage')loadManageList();
   if(name==='analysis')loadAnalysis();
   if(name==='edit')loadEdit();
+  if(name==='past')loadPast();
 }
 function flash(id,text){const el=document.getElementById(id);el.textContent=text;clearTimeout(el._t);el._t=setTimeout(function(){el.textContent='';},3000);}
 
@@ -622,17 +635,56 @@ function monthColHtml(m,tgtText,valText,hit,future,label){
   return '<div class="month-col'+(hit?' hit':'')+'"><div class="month-col-label">'+m+'月</div><div class="month-col-target">'+tgtText+'</div><div class="month-col-result">'+valText+'</div></div>';
 }
 
+/* ===== 「何月分の合計か」と「3か月の目標・あといくら」の説明 ===== */
+/* 続いていれば「10〜11月」、飛んでいれば「10月・12月」 */
+function monthsLabel(ms){
+  if(ms.length>1&&ms[ms.length-1]-ms[0]===ms.length-1)return ms[0]+'〜'+ms[ms.length-1]+'月';
+  return ms.map(function(m){return m+'月';}).join('・');
+}
+/* [1行目, 2行目]。合計が合わない項目（遅刻・部下の平均・カリキュラム）は空 */
+function periodLines(res){
+  const p=res.period;
+  if(!p)return [];
+  const done=p.entered,lines=[];
+  const word=res.c.calc_type==='inverse_count'?'結果 ':'実績 ';
+  if(!done.length)lines.push('まだ数字が入っていません');
+  else{
+    /* 今の月までは「未入力」、これから来る月は「これから」 */
+    const rest=p.months.filter(function(m){return !done.includes(m);});
+    const blank=rest.filter(function(m){return !isFutureMonth(p.year,m);}),later=rest.filter(function(m){return isFutureMonth(p.year,m);});
+    const note=[blank.length?monthsLabel(blank)+'は未入力':'',later.length?monthsLabel(later)+'はこれから':''].filter(Boolean).join('、');
+    lines.push(monthsLabel(done)+(done.length>1?'の合計':'')+'：'+(res.noBase?'':'目標 '+fmtNum(res.targetSum)+' ／ ')+word+fmtNum(res.resultSum)+(note?'（'+note+'）':''));
+  }
+  if(p.target>0){
+    const left=p.target-res.resultSum;
+    if(done.length===p.months.length)lines.push(left>0?'3か月の目標まで '+fmtNum(left)+' 届いていません':'3か月の目標を達成しました'+(left<0?'（'+fmtNum(-left)+' 上回っています）':''));
+    else lines.push('3か月の目標：'+fmtNum(p.target)+(!done.length?'':left>0?' ／ あと '+fmtNum(left):' ／ もう達成しています'));
+  }
+  return lines;
+}
+function periodHtml(res){
+  const l=periodLines(res);
+  if(res.baseText)l.push(res.baseText);
+  return l.length?'<div class="period-note">'+l.map(esc).join('<br>')+'</div>':'';
+}
+
+/* 集客数の基準を、手入力でなく店舗の売上目標から出す設定か（base_off_pct＝何%引くか。空なら手入力） */
+function isAutoClients(c){return c.data_source==='store_clients'&&c.base_off_pct!=null&&c.base_off_pct!=='';}
+/* 店舗の売上目標（税抜）から決めた%を引き、1万円につき1人と数える。端数は四捨五入（720万円・10%引きなら648人） */
+function clientsFromTarget(c,target){return Math.round(target*(100-Number(c.base_off_pct))/1000000);}
+
 async function evalCriterion(c,st,year,months,ctx){
   const w=Number(c.weight||0);
   const src=c.data_source||'manual';
-  const res={c:c,w:w,src:src,html:'',targetSum:0,resultSum:0,rate:0,score:0,weighted:0,note:'',noBase:false,auto:src!=='manual'};
+  const res={c:c,w:w,src:src,html:'',targetSum:0,resultSum:0,rate:0,score:0,weighted:0,note:'',noBase:false,auto:src!=='manual',period:null,baseText:''};
 
   if(src==='manual'){
     let t=0,r=0,has=false;
+    res.period={year:year,months:months,entered:[],target:null};
     months.forEach(function(m){
       if(c.calc_type==='inverse_count'&&isFutureMonth(year,m))return;
       const e=ctx.getEntry(c.id,m);
-      if(e&&e.target!=null){has=true;t+=Number(e.target||0);}
+      if(e&&e.target!=null){has=true;t+=Number(e.target||0);res.period.entered.push(m);}
       r+=Number(e&&e.result||0);
     });
     res.targetSum=t;res.resultSum=r;
@@ -703,18 +755,34 @@ async function evalCriterion(c,st,year,months,ctx){
 
   const isMoney=(src==='total_sales'||src==='meimei_sales'||src==='meimei_free40'||src==='tanden'||src==='store_sales');
   const base=(c.base_value!=null&&c.base_value!=='')?Number(c.base_value):null;
-  const hasBase=(src==='store_sales')||base!=null;
-  let tSum=0,rSum=0;
+  const autoBase=isAutoClients(c);
+  let hasBase=(src==='store_sales')||autoBase||base!=null;
+  let tSum=0,rSum=0,quarterTarget=0;
+  res.period={year:year,months:months,entered:[],target:null};
+  /* 3か月分の目標（まだ数字がない月も含む）。画面に出すだけで、点数の計算には使わない */
+  if(hasBase){
+    for(const m of months){
+      if(autoBase)quarterTarget+=clientsFromTarget(c,(await getStoreMonth(storeAt(st,year,m),year,m)).target);
+      else if(src==='store_sales')quarterTarget+=(await getStoreMonth(storeAt(st,year,m),year,m)).target;
+      else quarterTarget+=PCT_SOURCES.includes(src)?Math.round(base*targetPctAt(st,year,m)/100):base;
+    }
+    res.period.target=quarterTarget;
+  }
+  if(autoBase){
+    /* 数値管理に店舗の売上目標がないときは「基準未設定」にする */
+    if(!quarterTarget)hasBase=false;
+    else res.baseText='目標の人数は、店舗の売上目標の'+Number(c.base_off_pct)+'%引きを1万円につき1人と数えています';
+  }
   for(const m of months){
     if(isFutureMonth(year,m)){cols.push(monthColHtml(m,'','',false,true));continue;}
-    let tgt=(src==='store_sales')?null:base,val=0;
+    let tgt=(src==='store_sales'||autoBase)?null:base,val=0;
     /* 時短などで目標割合が設定されている人は、個人の売上・客数の目標をその割合に下げる */
     if(tgt!=null&&PCT_SOURCES.includes(src))tgt=Math.round(tgt*targetPctAt(st,year,m)/100);
     if(src==='store_sales'||src==='store_clients'){
       const d=await getStoreMonth(storeAt(st,year,m),year,m);
       if(!d.hasData){cols.push(monthColHtml(m,'未入力','',false,true,'未入力'));continue;}
       if(src==='store_sales'){tgt=d.target;val=d.result;}
-      else{val=d.clients;}
+      else{val=d.clients;if(autoBase&&hasBase)tgt=clientsFromTarget(c,d.target);}
     } else {
       const row=ctx.getRow(st.id,m);
       if(!rowHasData(row)){cols.push(monthColHtml(m,'','',false,true,'未入力'));continue;}
@@ -727,6 +795,7 @@ async function evalCriterion(c,st,year,months,ctx){
     }
     if(tgt!=null)tSum+=tgt;
     rSum+=val;
+    res.period.entered.push(m);
     const hit=tgt!=null&&tgt>0&&val>=tgt;
     cols.push(monthColHtml(m,tgt!=null?'目標 '+fmtNum(tgt):'基準なし',fmtNum(val),hit,false));
   }
@@ -735,10 +804,10 @@ async function evalCriterion(c,st,year,months,ctx){
     res.rate=tSum>0?(rSum/tSum):0;
     res.score=scoreForRate(res.rate,c.scale_json);
   } else {
-    res.note='基準値が未設定です（実績のみ表示）';
+    res.note=autoBase?'店舗の売上目標が未設定です（実績のみ表示）':'基準値が未設定です（実績のみ表示）';
   }
   res.weighted=res.score*w;
-  cols.push('<div class="total-col"><div class="total-col-label">合計</div><div class="total-col-nums">'+(hasBase?fmtNum(tSum)+'→':'')+fmtNum(rSum)+'</div><div class="total-col-rate">'+(hasBase?Math.round(res.rate*100)+'%':'基準未設定')+'</div></div>');
+  cols.push('<div class="total-col"><div class="total-col-label">'+(res.period.entered.length?monthsLabel(res.period.entered)+'の合計':'合計')+'</div><div class="total-col-nums">'+(hasBase?fmtNum(tSum)+'→':'')+fmtNum(rSum)+'</div><div class="total-col-rate">'+(hasBase?Math.round(res.rate*100)+'%':'基準未設定')+'</div></div>');
   res.html=cols.join('');
   return res;
 }
@@ -763,7 +832,7 @@ async function person(s,year,quarter){
 }
 function clear(){storeCache={};subAvgCache={};currCache={};currMaster=null;}
 function isTarget(s){return !!s&&EVAL_TARGET_ROLES.includes(s.position);}
-return {person:person,clear:clear,isTarget:isTarget,isFutureMonth:isFutureMonth,fmtNum:fmtNum};
+return {person:person,clear:clear,isTarget:isTarget,isFutureMonth:isFutureMonth,fmtNum:fmtNum,periodLines:periodLines};
 })();
 
 let evalHtml={},evalView={};   /* evalHtml：計算ずみの表示。evalView：それぞれの場所で開いている四半期 */
@@ -814,7 +883,7 @@ async function drawEval(boxId){
     if(r.items.length){
       total='評価点<b>'+r.total.toFixed(1)+'</b>点';
       body=r.items.map(evalItemHtml).join('')
-        +'<div style="font-size:11.5px;color:var(--mid);line-height:1.7;border-top:1px solid #f0ebe5;padding-top:8px">数字が入っている月までの合計です。人事評価のページと同じ計算で、自動で出ています。</div>';
+        +'<div style="font-size:11.5px;color:var(--mid);line-height:1.7;border-top:1px solid #f0ebe5;padding-top:8px">点数と達成率は、数字が入っている月だけで計算しています。人事評価のページと同じ計算で、自動で出ています。</div>';
     } else body='<div class="empty-msg" style="padding:12px">この役職の評価項目がまだ設定されていません</div>';
     store[key]={total:total,body:body};
   }catch(e){body='<div class="empty-msg" style="padding:12px">人事評価の数字を読み込めませんでした。開き直してください</div>';total='';}
@@ -831,12 +900,19 @@ function evalItemHtml(res){
   if(res.src==='late_count'){big=res.note?'未入力':res.resultSum+'回';nums='遅刻の合計';}
   else if(res.src==='curr_delay'){big=res.resultSum?'遅れ '+res.resultSum+'件':'遅れなし';nums='カリキュラムの遅れ';}
   else if(res.src==='sub_avg'){big=res.resultSum?res.score+'点':'対象なし';nums='部下'+res.resultSum+'名の評価点の平均';}
-  else if(res.noBase){big='基準未設定';nums='実績 '+f(res.resultSum);}
-  else if(empty){big='未入力';nums='まだ数字が入っていません';}
-  else{big=inverse?'結果 '+f(res.resultSum):Math.round(res.rate*100)+'%';nums='目標 '+f(res.targetSum)+' ／ '+(inverse?'結果 ':'実績 ')+f(res.resultSum);}
+  else if(res.noBase){big='基準未設定';nums='';}
+  else if(empty){big='未入力';nums='';}
+  else{big=inverse?'結果 '+f(res.resultSum):Math.round(res.rate*100)+'%';nums='';}
+  /* 売上や客数は、何月分の合計かと、3か月の目標まであといくらかを出す */
+  const lines=EvalCalc.periodLines(res).map(esc);
+  if(lines.length)nums=lines[0];else nums=esc(nums);
+  const second=lines[1]?'<b style="font-weight:700;color:var(--dark)">'+lines[1]+'</b>':'';
   const bar=usesRate&&!inverse&&!empty?'<div class="ev-bar"><i class="'+(res.rate>=1?'full':'')+'" style="width:'+Math.min(100,Math.max(0,res.rate*100))+'%"></i></div>':'';
   return '<div class="ev-item"><div class="ev-top"><span class="ev-name">'+esc(res.c.name)+'</span><span class="ev-rate">'+esc(big)+'</span></div>'+bar
-    +'<div class="ev-nums"><span>'+esc(nums)+'</span><span>'+res.score+'点 × 重み'+pctW+'% = '+res.weighted.toFixed(1)+'</span></div>'
+    /* 2行目があるときは、点数を2行目の右に置く */
+    +(second?'<div class="ev-nums">'+nums+'</div>':'')
+    +'<div class="ev-nums"><span>'+(second||nums)+'</span><span>'+res.score+'点 × 重み'+pctW+'% = '+res.weighted.toFixed(1)+'</span></div>'
+    +(res.baseText?'<div class="ev-nums"><span>'+esc(res.baseText)+'</span></div>':'')
     +(res.src==='curr_delay'&&res.note?'<div class="ev-nums">'+esc(res.note)+'</div>':'')
     +(res.auto&&res.html&&res.src!=='sub_avg'?'<details><summary>内訳を見る</summary><div class="month-cols">'+res.html+'</div></details>':'')+'</div>';
 }
@@ -856,7 +932,7 @@ async function loadMine(){
   document.getElementById('mine-form').innerHTML=sheetFormHtml('mine',mineSheet,mineQuestions,true);
   const st=document.getElementById('mine-state');
   st.innerHTML=mineSheet&&mineSheet.submitted_at?'<span class="chip chip-ok">提出済み</span>':(mineSheet?'<span class="chip chip-no">下書き</span>':'<span class="chip chip-no">未記入</span>');
-  const {data:acts}=await sb.from('interview_actions').select('*').eq('student_id',ME.id).neq('status','完了').order('due_date',{ascending:true});
+  const {data:acts}=await sb.from('interview_actions').select('*').eq('student_id',ME.id).neq('status','完了').order('created_at',{ascending:true});
   const card=document.getElementById('mine-actions-card');
   if(acts&&acts.length){
     card.style.display='';
@@ -878,14 +954,12 @@ async function saveMine(submit){
 
 /* ===== 面談で決めたこと・約束したこと（interview_actions） ===== */
 function isDone(a){return a.status==='完了';}
-function isOverdue(a){return !isDone(a)&&a.due_date&&a.due_date<todayStr();}
-function dueHtml(a){return a.due_date?'<span class="'+(isOverdue(a)?'overdue':'')+'">'+esc(a.due_date)+'まで'+(isOverdue(a)?'（過ぎています）':'')+'</span>':'';}
 function actionReadHtml(a){
-  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span>'+dueHtml(a)+'</div>'
+  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span></div>'
     +'<div class="act-task">'+esc(a.task)+'</div></div>';
 }
 function actionEditHtml(a){
-  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span>'+dueHtml(a)
+  return '<div class="act"><div class="act-head"><span>'+esc(monthLabel(a.month))+'の面談</span>'
     +(isDone(a)?'<span class="chip chip-ok">できた</span>':'')+'</div>'
     +'<div class="act-task">'+esc(a.task)+'</div>'
     +'<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">'
@@ -926,7 +1000,7 @@ async function loadManageList(){
   const [formError,r1,r2]=await Promise.all([
     loadForm(),
     limitStaff(sb.from('interview_sheets').select(sheetCols()).eq('month',mgMonth),[mgMonth]),
-    limitStaff(sb.from('interview_actions').select('*'),[mgMonth]).order('due_date',{ascending:true})
+    limitStaff(sb.from('interview_actions').select('*'),[mgMonth]).order('created_at',{ascending:true})
   ]);
   if(formError&&!r1.error)r1.error=formError;
   if(r1.error){document.getElementById('mg-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(r1.error.message)+'</div>';return;}
@@ -937,13 +1011,10 @@ async function loadManageList(){
     const sh=mgSheets.find(function(x){return x.student_id===s.id;});
     const submitted=sh&&sh.submitted_at,met=sh&&sh.interview_date;
     if(submitted)sub++;if(met)done++;
-    const open=mgActions.filter(function(a){return a.student_id===s.id&&a.status!=='完了';});
-    const over=open.filter(isOverdue).length;
     return '<div class="staff-row" onclick="openDetail(\''+s.id+'\')"><div><b>'+esc(s.name)+'</b><span class="pos">'+esc(s.position||'')+'・'+esc(storeLabel(storeOf(s,mgMonth)))+'</span></div><div>'
       +(submitted?'<span class="chip chip-ok">シート提出</span>':'<span class="chip chip-no">シート未提出</span>')
       +(met?'<span class="chip chip-ok">面談済み</span>':'<span class="chip chip-no">面談まだ</span>')
       +(sh&&sh.escalate?'<span class="chip chip-warn">上の判断待ち</span>':'')
-      +(over?'<span class="chip chip-warn">期限切れ'+over+'</span>':'')
       +'</div></div>';
   }).join(''):'<div class="empty-msg">対象スタッフがいません</div>';
   document.getElementById('mg-summary').textContent=list.length?monthLabel(mgMonth)+'　シート提出 '+sub+' / '+list.length+'人　面談済み '+done+' / '+list.length+'人':'';
@@ -951,7 +1022,7 @@ async function loadManageList(){
 function openDetail(sid){
   if(!canSeeStaff(students.find(function(x){return x.id===sid;}),mgMonth))return;
   /* 保存や「できた」で描き直すとき、書きかけの面談記録が消えないよう残しておく */
-  const keepIds=['mg-interviewer','mg-date','mg-memo','mg-issue','mg-escalate-note','na-task','na-due'];
+  const keepIds=['mg-interviewer','mg-date','mg-memo','mg-issue','mg-escalate-note','na-task'];
   const kept={};
   if(mgOpenId===sid&&document.getElementById('mg-detail').style.display!=='none'){
     keepIds.forEach(function(id){const el=document.getElementById(id);if(el)kept[id]=el.value;});
@@ -979,7 +1050,6 @@ function openDetail(sid){
     +'<div class="field"><label>面談で本人と決めたこと・約束したこと</label><div class="hint">本人がすることも、こちらがすることも、まとめて書いて大丈夫です。本人の画面にも表示されます</div>'
     +thisActs.map(actionEditHtml).join('')
     +'<textarea class="txt" id="na-task" placeholder="例：カラーの練習を週2回、閉店後に30分する。店長は毎週金曜にチェックする"></textarea></div>'
-    +'<div class="field"><label>いつまでに（なくてもOK）</label><input type="date" class="inp" id="na-due"></div>'
     +'<div class="save-row"><button class="btn btn-dark" id="mg-save-btn" onclick="saveManage(\''+sid+'\')">面談記録を保存</button></div><div class="status" id="mg-status"></div></div>';
   const d=document.getElementById('mg-detail');
   const restoring=Object.keys(kept).length>0;
@@ -1004,17 +1074,17 @@ async function saveManage(sid){
     mgr_updated_at:new Date().toISOString()};
   /* 二度押しで同じ約束が2つ入らないよう、保存が終わるまでボタンを止める */
   const btn=document.getElementById('mg-save-btn');btn.disabled=true;
-  const task=document.getElementById('na-task').value.trim(),due=document.getElementById('na-due').value||null;
+  const task=document.getElementById('na-task').value.trim();
   const {data,error}=await sb.from('interview_sheets').upsert(payload,{onConflict:'month,student_id'}).select(sheetCols()).single();
   if(error){btn.disabled=false;flash('mg-status','保存できませんでした：'+error.message);return;}
   mgSheets=mgSheets.filter(function(x){return x.student_id!==sid;});mgSheets.push(data);
   if(task){
-    const r=await sb.from('interview_actions').insert({student_id:sid,month:payload.month,task:task,due_date:due,status:'未着手'}).select().single();
+    const r=await sb.from('interview_actions').insert({student_id:sid,month:payload.month,task:task,status:'未着手'}).select().single();
     if(r.error){btn.disabled=false;flash('mg-status','面談記録は保存しましたが、約束を保存できませんでした：'+r.error.message);return;}
     mgActions.push(r.data);
   }
   if(mgOpenId!==sid)return;   /* 保存中に一覧へ戻ったときは、開き直さない */
-  if(task){document.getElementById('na-task').value='';document.getElementById('na-due').value='';}
+  if(task)document.getElementById('na-task').value='';
   openDetail(sid);
   flash('mg-status','保存しました');
 }
@@ -1054,11 +1124,10 @@ async function loadAnalysis(){
   const sub=period.filter(function(r){return r.submitted_at;}).length;
   const met=period.filter(function(r){return r.interview_date;}).length;
   const openActs=acts.filter(function(a){return a.status!=='完了';});
-  const over=openActs.filter(isOverdue).length;
   document.getElementById('an-kpi').innerHTML=
     '<div><small>シート提出</small><b>'+sub+'</b><span>対象 '+targets+'人分中</span></div>'
     +'<div><small>面談実施</small><b>'+met+'</b><span>対象 '+targets+'人分中</span></div>'
-    +'<div><small>まだの約束</small><b>'+openActs.length+'</b><span>うち期限切れ '+over+'</span></div>';
+    +'<div><small>まだの約束</small><b>'+openActs.length+'</b><span>面談で決めたことのうち</span></div>';
 
   /* 内容の一覧。質問の文が変わっていたら、答えは書いたときの質問の下に分けて出す */
   const block=function(title,items,open,note){
@@ -1094,7 +1163,7 @@ async function loadAnalysis(){
     +(escal.length?escal.map(function(r){return '<div class="list-item"><small>'+esc(nameOf(r.student_id))+'・'+esc(storeLabel(r.store))+'・担当 '+esc(r.interviewer||'—')+'</small>\n'+esc(r.escalate_note||'（内容なし）')+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
     +'</details></div>'
     +'<div class="card"><details open><summary>面談で約束したこと・まだのもの（'+openActs.length+'件）</summary>'
-    +(openActs.length?openActs.map(function(a){return '<div class="list-item"><small>'+esc(nameOf(a.student_id))+'・'+Number(a.month.slice(5))+'月の面談　'+dueHtml(a)+'</small>\n'+esc(a.task)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
+    +(openActs.length?openActs.map(function(a){return '<div class="list-item"><small>'+esc(nameOf(a.student_id))+'・'+Number(a.month.slice(5))+'月の面談</small>\n'+esc(a.task)+'</div>';}).join(''):'<div class="empty-msg" style="padding:10px">ありません</div>')
     +'</details></div>'
     +questionBlocks
     +block('面談した人から見た課題',period.filter(function(r){return r.mgr_issue;}).map(function(r){return {row:r,text:r.mgr_issue};}));
@@ -1125,7 +1194,7 @@ function buildAIText(){
     +'3. 会社全体の課題\n'
     +'4. 悩み・要望から見える根本の問題（複数の人に共通すること、制度や仕組みに原因がありそうなこと）\n'
     +'5. 個別にフォローが必要な人と、その理由・声かけの例\n'
-    +'6. 約束の進み具合から見える問題（期限切れ・放置されているもの）\n'
+    +'6. 約束の進み具合から見える問題（まだできていないもの・止まっているもの）\n'
     +'データから言えることと推測は分けて書き、書かれていないことは断定しないでください。\n\n=== データ ===\n';
   const rows=anData.rows.slice().sort(function(a,b){return a.store<b.store?-1:a.store>b.store?1:(a.month<b.month?-1:1);});
   rows.forEach(function(r){
@@ -1144,7 +1213,7 @@ function buildAIText(){
   const acts=anData.acts.filter(function(a){return a.month<=anData.to&&(a.month>=anData.from||a.status!=='完了');});
   if(acts.length){
     t+='\n=== 面談で本人と決めたこと・約束したこと ===\n';
-    acts.forEach(function(a){t+='・'+label(a.student_id)+'／'+(a.due_date?a.due_date+'まで'+(isOverdue(a)?'（期限切れ）':'')+'／':'')+(isDone(a)?'できた':'まだ')+'：'+a.task+'\n';});
+    acts.forEach(function(a){t+='・'+label(a.student_id)+'／'+monthLabel(a.month)+'の面談／'+(isDone(a)?'できた':'まだ')+'：'+a.task+'\n';});
   }
   if(!rows.length)t+='\n（この期間のシート・面談記録はありません）\n';
   return t;
@@ -1185,11 +1254,12 @@ async function loadEdit(){
   edStart(QUESTIONS,false);
 }
 function edCard(q,i,count){
-  const field=function(name,value,place){return '<input class="inp" value="'+esc(value)+'" placeholder="'+esc(place)+'" maxlength="100" oninput="edSet('+i+',\''+name+'\',this.value)" aria-label="'+esc(place)+'" style="margin-top:6px">';};
+  /* 入力ずみでも何の枠か分かるよう、見出しは枠の上に常に出す */
+  const field=function(name,value,title,place){return '<div class="field" style="margin:10px 0 0"><label for="ed-'+name+'-'+i+'">'+esc(title)+'</label><input class="inp" id="ed-'+name+'-'+i+'" value="'+esc(value)+'" placeholder="'+esc(place)+'" maxlength="100" oninput="edSet('+i+',\''+name+'\',this.value)"></div>';};
   return '<div class="card"><div class="act-head" style="margin-bottom:6px"><b style="color:var(--gold);font-size:15px">'+esc(q.no.trim()||'（点数の続き）')+'</b><span>'+(q.type==='scale'?'1〜5で答える':'文章で答える')+'</span></div>'
-    +'<textarea class="txt" style="min-height:52px" maxlength="200" placeholder="質問の文" aria-label="質問の文" oninput="edSet('+i+',\'label\',this.value)">'+esc(q.label)+'</textarea>'
-    +field('hint',q.hint||'','補足の説明（なくてもOK）')
-    +(q.type==='scale'?'<div class="grid2" style="gap:0 10px">'+field('cap0',q.cap[0],'1の意味（例：1 全然だめ）')+field('cap1',q.cap[1],'5の意味（例：5 とても良い）')+'</div>':'')
+    +'<div class="field" style="margin:0"><label for="ed-label-'+i+'">質問</label><textarea class="txt" id="ed-label-'+i+'" style="min-height:52px" maxlength="200" oninput="edSet('+i+',\'label\',this.value)">'+esc(q.label)+'</textarea></div>'
+    +field('hint',q.hint||'','補足の説明（なくてもOK）','質問の下に小さく出ます')
+    +(q.type==='scale'?'<div class="grid2" style="gap:0 10px">'+field('cap0',q.cap[0],'1の意味','例：1 取れていない')+field('cap1',q.cap[1],'5の意味','例：5 取れている')+'</div>':'')
     +(q.secret?'':'<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-outline btn-sm" onclick="edMove('+i+',-1)"'+(i===0?' disabled style="opacity:.35"':'')+'>↑ 上へ</button>'
       +'<button class="btn btn-outline btn-sm" onclick="edMove('+i+',1)"'+(i>=count-1?' disabled style="opacity:.35"':'')+'>↓ 下へ</button>'
       +'<button class="btn btn-red btn-sm" style="margin-left:auto" onclick="edRemove('+i+')">外す</button></div>')
@@ -1277,8 +1347,36 @@ async function edSave(){
   }finally{btn.disabled=false;}
 }
 
+/* ===== 過去の面談報告（見るだけ） =====
+   見られる人は、会議報告にあったときと同じ（代表・管理者・店長・チーフが全員分） */
+let pastRows=[];
+async function loadPast(){
+  if(!canManage())return;
+  const {data,error}=await sb.from('staff_interviews').select('*').order('interview_date',{ascending:false});
+  if(error){document.getElementById('past-list').innerHTML='<div class="empty-msg">読み込めませんでした：'+esc(error.message)+'</div>';return;}
+  pastRows=data||[];
+  /* 名前の候補は、記録がある人だけ */
+  const sel=document.getElementById('past-name'),now=sel.value;
+  const ids=[...new Set(pastRows.map(function(r){return r.student_id;}))].filter(Boolean);
+  sel.innerHTML='<option value="">全員</option>'+ids.map(function(id){return '<option value="'+esc(id)+'">'+esc(pastName(id))+'</option>';}).join('');
+  sel.value=ids.includes(now)?now:'';
+  drawPast();
+}
+function pastName(id){const s=allStudents.find(function(x){return x.id===id;});return s?s.name:'（不明）';}
+function drawPast(){
+  const store=document.getElementById('past-store').value,name=document.getElementById('past-name').value;
+  const rows=pastRows.filter(function(r){return (store==='all'||r.store===store)&&(!name||r.student_id===name);});
+  const part=function(title,text){return text?'<div class="qa"><div class="qa-q">'+title+'</div><div class="qa-a">'+esc(text)+'</div></div>':'';};
+  document.getElementById('past-list').innerHTML=rows.length?rows.map(function(r){
+    const files=(r.attachments||[]).map(function(a){return '<a href="'+esc(a.url)+'" class="att-open" data-name="'+esc(a.name)+'" style="color:var(--blue);margin-right:10px">'+esc(a.name)+'</a>';}).join('');
+    return '<div class="card"><div class="act-head" style="margin-bottom:10px"><b style="font-size:14px;color:var(--dark)">'+esc(pastName(r.student_id))+'<span class="pos">'+esc(storeLabel(r.store||''))+'</span></b><span>'+esc(r.interview_date||'日付なし')+'　担当 '+esc(r.interviewer||'—')+'</span></div>'
+      +part('面談内容',r.content)+part('今後のアクション',r.next_action)+part('特記事項',r.notes)
+      +(files?'<div class="qa"><div class="qa-q">添付ファイル</div><div class="qa-a">'+files+'</div></div>':'')+'</div>';
+  }).join(''):'<div class="empty-msg">記録がありません</div>';
+}
+
 /* ボタンから呼ぶ関数 */
-Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis,edSet,edMove,edRemove,edAdd,edRestore,edCancel,edSave,edPreview,moveEval});
+Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDetail,saveManage,setActionStatus,delAction,loadAnalysis,copyForAI,saveAnalysis,edSet,edMove,edRemove,edAdd,edRestore,edCancel,edSave,edPreview,moveEval,drawPast});
 
 /* ===== 起動 ===== */
 (async function(){
@@ -1286,14 +1384,16 @@ Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDe
   const lock=function(msg){const l=document.getElementById('locked-view');l.style.display='block';l.textContent=msg;};
   if(!loginId){lock('ログインが必要です');return;}
   const {data:sData}=await sb.from('students').select('*').order('created_at');
-  students=(sData||[]).filter(function(s){return s.is_active!==false;});
+  allStudents=sData||[];
+  students=allStudents.filter(function(s){return s.is_active!==false;});
   assignHistory=await loadAssignmentHistory(sb);
   ME=(sData||[]).find(function(s){return s.id===loginId;})||null;
   if(!ME){lock('ログインが必要です');return;}
   document.getElementById('app-wrap').style.display='block';
+  if(window.setMenuPosition)setMenuPosition(ME.position);
   fillMonthSel('mine-month');fillMonthSel('mg-month');fillMonthSel('an-month');
   if(canManage()){
-    document.querySelectorAll('.tab-btn[data-tab="manage"],.tab-btn[data-tab="analysis"],.tab-btn[data-tab="edit"]').forEach(function(b){b.style.display='';});
+    document.querySelectorAll('.tab-btn[data-tab="manage"],.tab-btn[data-tab="analysis"],.tab-btn[data-tab="edit"],.tab-btn[data-tab="past"]').forEach(function(b){b.style.display='';});
     if(canSecret())document.getElementById('an-secret-wrap').style.display='flex';
     /* 店長・チーフは自分の店舗に固定（店舗の選択は出さない） */
     const myStore=storeOf(ME,thisMonth());
@@ -1313,6 +1413,41 @@ Object.assign(window,{switchTab,shiftSel,loadMine,saveMine,loadManageList,openDe
   } else loadMine();
 })();
 }
+</script>
+<script>
+// 添付ファイルをアプリ内で開く（ホーム画面アプリ対策）
+// 画像→そのまま / PDF→埋め込み / Word・Excel・PowerPoint→Microsoftの閲覧ビューア
+function openAttachment(url,name){
+  var lower=(name||url).toLowerCase();
+  var isImage=/\.(jpg|jpeg|png|gif|webp|heic|heif)$/.test(lower);
+  var isPdf=/\.pdf$/.test(lower);
+  var isOffice=/\.(docx?|xlsx?|pptx?)$/.test(lower);
+  var safeUrl=String(url).replace(/"/g,'&quot;');
+  var safeName=String(name||'ファイル').replace(/</g,'&lt;');
+  var frame='width:100%;height:70vh;border:none;border-radius:8px;background:white';
+  var body;
+  if(isImage){body='<img src="'+safeUrl+'" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:8px">';}
+  else if(isPdf){body='<iframe src="'+safeUrl+'" style="'+frame+'"></iframe>';}
+  else if(isOffice){body='<iframe src="https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(url)+'" style="'+frame+'"></iframe>';}
+  else{body='<div style="padding:30px 10px;text-align:center;color:#7a6a58;font-size:13px;line-height:1.8">この形式は画面内で表示できません。<br>下の「別の画面で開く」から開いてください。</div>';}
+  var ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML='<div style="background:white;border-radius:14px;padding:14px;max-width:900px;width:100%;max-height:92vh;overflow:auto;">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">'
+    +'<div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">'+safeName+'</div>'
+    +'<button type="button" data-close style="flex-shrink:0;white-space:nowrap;font-family:inherit;font-size:13px;padding:6px 14px;border-radius:7px;border:none;background:#1a1410;color:white;cursor:pointer">閉じる</button>'
+    +'</div>'+body
+    +'<div style="text-align:center;margin-top:12px"><a href="'+safeUrl+'" style="display:inline-block;font-size:13px;padding:8px 16px;border-radius:7px;border:1.5px solid #c4b49e;color:#3a3028;text-decoration:none">別の画面で開く</a></div>'
+    +'</div>';
+  ov.addEventListener('click',function(e){if(e.target===ov||e.target.hasAttribute('data-close'))ov.remove();});
+  document.body.appendChild(ov);
+}
+document.addEventListener('click',function(e){
+  var a=e.target.closest&&e.target.closest('a.att-open');
+  if(!a)return;
+  e.preventDefault();
+  openAttachment(a.getAttribute('href'),a.getAttribute('data-name'));
+});
 </script>
 </body>
 </html>
