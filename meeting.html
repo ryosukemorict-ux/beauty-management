@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="ailes group">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assignment-history.js?v=2"></script>
 <style>
 :root{
   --cream:#faf6f0;--gold:#c9a96e;--gold-light:#e8d5b0;--dark:#1a1410;
@@ -87,8 +88,10 @@ input[type="date"].inp{-webkit-appearance:none;appearance:none;display:block;min
   <div class="tabs">
     <button class="tab-btn active" data-tab="monthly" onclick="switchTab('monthly')">📋 月末報告</button>
     <button class="tab-btn" data-tab="store" onclick="switchTab('store')">🏪 店舗ミーティング</button>
+    <!-- 面談シートと面談報告は、上のメニューの「面談」（interview.html）へ移した（2026/12）。戻すときは、このコメントの囲みを外す
     <button class="tab-btn" data-tab="sheet" onclick="location.href='interview.html'">📝 面談シート</button>
     <button class="tab-btn" data-tab="interview" onclick="switchTab('interview')">💬 面談報告</button>
+    -->
     <button class="tab-btn" data-tab="repnote" onclick="switchTab('repnote')" id="tab-btn-repnote" style="display:none">🔒 代表管理</button>
     <button class="tab-btn" data-tab="exec" onclick="switchTab('exec')">🏛 幹部会議</button>
     <button class="tab-btn" data-tab="seminar" onclick="switchTab('seminar')">🎤 セミナー報告</button>
